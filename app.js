@@ -56,11 +56,6 @@ const reviewRulesSlot = el('reviewRulesSlot');
 const completedRulesSlot = el('completedRulesSlot');
 const completedRulesDrawer = el('completedRulesDrawer');
 const appliedRulesSummary = el('appliedRulesSummary');
-const unsavedRulesIndicator = el('unsavedRulesIndicator');
-const rulesDirtyHint = el('rulesDirtyHint');
-const applyRulesBtn = el('applyRulesBtn');
-const resetRulesBtn = el('resetRulesBtn');
-const staleResultNotice = el('staleResultNotice');
 
 const quickDelimiterSelect = el('quickDelimiterSelect');
 const delimiterSelect = el('delimiterSelect');
@@ -213,35 +208,6 @@ function readOptions() {
   };
 }
 
-function writeOptions(opts) {
-  if (!opts) return;
-  delimiterSelect.value = opts.delimiter;
-  quickDelimiterSelect.value = opts.delimiter;
-  el('headerModeSelect').value = opts.headerMode;
-  el('optHasHeader').checked = Boolean(opts.hasHeader);
-  el('optTrim').checked = Boolean(opts.trimWhitespace);
-  el('optNewlines').checked = Boolean(opts.replaceNewlinesInCells);
-  el('optEmptyRows').checked = Boolean(opts.removeEmptyRows);
-  el('optEmptyCols').checked = Boolean(opts.removeEmptyCols);
-  el('optDedupHeaders').checked = Boolean(opts.deduplicateHeaders);
-  el('optDedupRows').checked = Boolean(opts.deduplicateRows);
-  el('optDedupCI').checked = Boolean(opts.dedupCaseInsensitive);
-  el('optNormalizeDates').checked = Boolean(opts.normalizeDates);
-  el('optCleanCurrency').checked = Boolean(opts.cleanCurrency);
-  el('optFormulaGuard').checked = Boolean(opts.formulaGuard);
-  el('optExportBom').checked = Boolean(opts.addBomOnExport);
-}
-
-function areOptionsEqual(a, b) {
-  if (!a || !b) return false;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  for (const k of keys) {
-    if (a[k] !== b[k]) return false;
-  }
-  return true;
-}
-
 function formatAppliedRulesSummary(opts) {
   if (!opts) return '—';
   const parts = [];
@@ -263,21 +229,6 @@ function formatAppliedRulesSummary(opts) {
   if (opts.cleanCurrency) parts.push('Currency stripped');
   if (opts.formulaGuard) parts.push('Excel protected');
   return parts.join(' · ');
-}
-
-function syncDirtyState() {
-  if (uiState !== 'completed' || !appliedOptions) return;
-  const draft = readOptions();
-  const isDirty = !areOptionsEqual(draft, appliedOptions);
-
-  unsavedRulesIndicator.hidden = !isDirty;
-  staleResultNotice.hidden = !isDirty;
-  resetRulesBtn.hidden = !isDirty;
-  applyRulesBtn.disabled = !isDirty || isProcessing;
-  rulesDirtyHint.classList.toggle('is-dirty', isDirty);
-  rulesDirtyHint.textContent = isDirty
-    ? 'Settings modified — click Apply changes to refresh your preview and download from the original file.'
-    : 'Preview and download match these applied rules. Changes re-run from the original file.';
 }
 
 // 100% safe DOM table rendering using textContent ONLY (never innerHTML!)
@@ -563,13 +514,11 @@ function renderCompletedPreview() {
 
   downloadCsvBtn.disabled = lastOutputCsv.length === 0;
   copyCsvBtn.disabled = lastOutputCsv.length === 0;
-  syncDirtyState();
 }
 
 function applyCleaningFromOriginal(emitEvent = false) {
   if (!rawInputText || isProcessing) return;
   isProcessing = true;
-  applyRulesBtn.disabled = true;
   el('runCleanBtn').disabled = true;
 
   try {
@@ -600,7 +549,6 @@ function applyCleaningFromOriginal(emitEvent = false) {
   } finally {
     isProcessing = false;
     el('runCleanBtn').disabled = false;
-    syncDirtyState();
   }
 }
 
@@ -672,18 +620,6 @@ el('runCleanBtn').addEventListener('click', () => {
   applyCleaningFromOriginal(true);
 });
 
-applyRulesBtn.addEventListener('click', () => {
-  activeView = 'cleaned';
-  updateTabs();
-  applyCleaningFromOriginal(true);
-});
-
-resetRulesBtn.addEventListener('click', () => {
-  if (!appliedOptions || isProcessing) return;
-  writeOptions(appliedOptions);
-  syncDirtyState();
-});
-
 fileInput.addEventListener('change', (e) => {
   handleFile(e.target.files?.[0]);
   fileInput.value = '';
@@ -711,7 +647,7 @@ quickDelimiterSelect.addEventListener('change', () => {
   if (uiState === 'uploaded') {
     renderUploadedState();
   } else if (uiState === 'completed') {
-    syncDirtyState();
+    applyCleaningFromOriginal(false);
   }
 });
 
@@ -729,8 +665,8 @@ for (const cid of controlIds) {
     if (uiState === 'review') {
       renderReviewState();
     } else if (uiState === 'completed') {
-      // Do NOT auto-download or overwrite stale appliedResult until Apply changes is clicked
-      syncDirtyState();
+      // Immediately re-run from immutable original rawInputText (no auto-download)
+      applyCleaningFromOriginal(false);
     }
   });
 }

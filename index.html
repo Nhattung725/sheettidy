@@ -8,7 +8,7 @@
       name="description"
       content="Clean messy CSV files in seconds inside your browser. Remove blank rows and duplicates, fix column headers, protect Excel imports, and export clean UTF-8 CSV without uploading your data."
     />
-    <link rel="stylesheet" href="./styles.css?v=3" />
+    <link rel="stylesheet" href="./styles.css?v=4" />
   </head>
   <body>
     <header class="topbar">
@@ -320,28 +320,17 @@
                     <span class="rules-drawer-applied" id="appliedRulesSummary">—</span>
                   </div>
                 </div>
-                <span class="unsaved-indicator" id="unsavedRulesIndicator" hidden>Unsaved changes</span>
               </summary>
 
               <div class="rules-drawer-body">
                 <div id="completedRulesSlot" class="completed-rules-slot"></div>
-                <div class="rules-apply-bar">
-                  <p class="rules-dirty-hint" id="rulesDirtyHint">
-                    Preview and download reflect your current applied rules. Changes re-run from the original file.
-                  </p>
-                  <div class="rules-apply-actions">
-                    <button type="button" class="btn btn-quiet" id="resetRulesBtn" hidden>Reset</button>
-                    <button type="button" class="btn btn-primary" id="applyRulesBtn" disabled>Apply changes</button>
-                  </div>
-                </div>
+                <p class="rules-live-note">
+                  Preview and download update automatically from your original file.
+                </p>
               </div>
             </details>
 
             <div class="completed-preview-col">
-              <div id="staleResultNotice" class="notice notice-warning" hidden>
-                Settings have been modified. The preview and download below still show your previously applied rules until you click Apply changes.
-              </div>
-
               <div class="surface table-card">
                 <div class="toolbar">
                   <div class="view-tabs" role="tablist" aria-label="Preview mode">
@@ -482,6 +471,6 @@
     </div>
 
     <script src="./config.js"></script>
-    <script type="module" src="./app.js?v=3"></script>
+    <script type="module" src="./app.js?v=4"></script>
   </body>
 </html>

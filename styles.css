@@ -669,55 +669,19 @@ input[type="text"] {
   line-height: 1.4;
 }
 
-.unsaved-indicator {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--warn-ink);
-  white-space: nowrap;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.unsaved-indicator[hidden] {
-  display: none;
-}
-
 .rules-drawer-body {
   border-top: 1px solid var(--border);
   padding: 16px 18px;
   background: var(--surface);
 }
 
-.rules-apply-bar {
-  margin-top: 14px;
-  padding-top: 14px;
+.rules-live-note {
+  margin: 14px 0 0;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.rules-dirty-hint {
-  margin: 0;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--ink-secondary);
-}
-
-.rules-dirty-hint.is-dirty {
-  color: var(--warn-ink);
-  font-weight: 500;
-}
-
-.rules-apply-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.rules-apply-actions .btn-primary {
-  flex: 1 1 auto;
 }
 
 /* ── State 4: Completed ── */
