@@ -8,7 +8,7 @@
       name="description"
       content="Clean messy CSV files in seconds inside your browser. Remove blank rows and duplicates, fix column headers, protect Excel imports, and export clean UTF-8 CSV without uploading your data."
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
   </head>
   <body>
     <header class="topbar">
@@ -163,8 +163,8 @@
                   <div class="control-group">
                     <label class="field-label" for="headerModeSelect">Column name style</label>
                     <select id="headerModeSelect">
-                      <option value="snake_case">Lowercase with underscores (e.g. full_name)</option>
-                      <option value="title">Readable Title Case (e.g. Full Name)</option>
+                      <option value="snake_case">Lowercase underscores (full_name)</option>
+                      <option value="title">Title Case (Full Name)</option>
                       <option value="keep">Keep original column names</option>
                     </select>
                   </div>
@@ -308,58 +308,62 @@
             </div>
           </div>
 
-          <details class="surface rules-drawer" id="completedRulesDrawer">
-            <summary class="rules-drawer-summary">
-              <div class="rules-drawer-title">
-                <svg class="chev-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                <div>
-                  <span class="rules-drawer-heading">Cleaning rules</span>
-                  <span class="rules-drawer-applied" id="appliedRulesSummary">—</span>
+          <div class="completed-split">
+            <details class="surface rules-drawer" id="completedRulesDrawer" open>
+              <summary class="rules-drawer-summary">
+                <div class="rules-drawer-title">
+                  <svg class="chev-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <div>
+                    <span class="rules-drawer-heading">Cleaning rules</span>
+                    <span class="rules-drawer-applied" id="appliedRulesSummary">—</span>
+                  </div>
+                </div>
+                <span class="unsaved-indicator" id="unsavedRulesIndicator" hidden>Unsaved changes</span>
+              </summary>
+
+              <div class="rules-drawer-body">
+                <div id="completedRulesSlot" class="completed-rules-slot"></div>
+                <div class="rules-apply-bar">
+                  <p class="rules-dirty-hint" id="rulesDirtyHint">
+                    Preview and download reflect your current applied rules. Changes re-run from the original file.
+                  </p>
+                  <div class="rules-apply-actions">
+                    <button type="button" class="btn btn-quiet" id="resetRulesBtn" hidden>Reset</button>
+                    <button type="button" class="btn btn-primary" id="applyRulesBtn" disabled>Apply changes</button>
+                  </div>
                 </div>
               </div>
-              <span class="unsaved-indicator" id="unsavedRulesIndicator" hidden>Unsaved changes</span>
-            </summary>
+            </details>
 
-            <div class="rules-drawer-body">
-              <div id="completedRulesSlot" class="completed-rules-slot"></div>
-              <div class="rules-apply-bar">
-                <p class="rules-dirty-hint" id="rulesDirtyHint">
-                  Preview and download reflect your current applied rules. Changes re-run from the original file.
-                </p>
-                <div class="rules-apply-actions">
-                  <button type="button" class="btn btn-quiet" id="resetRulesBtn" hidden>Reset</button>
-                  <button type="button" class="btn btn-primary" id="applyRulesBtn" disabled>Apply changes</button>
+            <div class="completed-preview-col">
+              <div id="staleResultNotice" class="notice notice-warning" hidden>
+                Settings have been modified. The preview and download below still show your previously applied rules until you click Apply changes.
+              </div>
+
+              <div class="surface table-card">
+                <div class="toolbar">
+                  <div class="view-tabs" role="tablist" aria-label="Preview mode">
+                    <button type="button" class="tab-btn active" id="tabCleaned" role="tab" aria-selected="true">
+                      Cleaned result
+                    </button>
+                    <button type="button" class="tab-btn" id="tabRaw" role="tab" aria-selected="false">
+                      Original file
+                    </button>
+                  </div>
+                  <div class="toolbar-actions">
+                    <button type="button" class="btn btn-quiet" data-upload-trigger>Clean another file</button>
+                  </div>
+                </div>
+
+                <div class="table-wrap" id="previewContainer"></div>
+
+                <div class="table-foot">
+                  <span id="previewSummary">Preview shows up to 50 rows; downloaded file includes 100% of cleaned rows.</span>
+                  <span id="runTiming"></span>
                 </div>
               </div>
-            </div>
-          </details>
-
-          <div id="staleResultNotice" class="notice notice-warning" hidden>
-            Settings have been modified. The preview and download below still show your previously applied rules until you click Apply changes.
-          </div>
-
-          <div class="surface table-card">
-            <div class="toolbar">
-              <div class="view-tabs" role="tablist" aria-label="Preview mode">
-                <button type="button" class="tab-btn active" id="tabCleaned" role="tab" aria-selected="true">
-                  Cleaned result
-                </button>
-                <button type="button" class="tab-btn" id="tabRaw" role="tab" aria-selected="false">
-                  Original file
-                </button>
-              </div>
-              <div class="toolbar-actions">
-                <button type="button" class="btn btn-quiet" data-upload-trigger>Clean another file</button>
-              </div>
-            </div>
-
-            <div class="table-wrap" id="previewContainer"></div>
-
-            <div class="table-foot">
-              <span id="previewSummary">Preview shows up to 50 rows; downloaded file includes 100% of cleaned rows.</span>
-              <span id="runTiming"></span>
             </div>
           </div>
         </div>
@@ -478,6 +482,6 @@
     </div>
 
     <script src="./config.js"></script>
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=3"></script>
   </body>
 </html>

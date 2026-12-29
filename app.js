@@ -610,7 +610,7 @@ function loadSample() {
   appliedOptions = null;
   appliedResult = null;
   lastOutputCsv = '';
-  completedRulesDrawer.open = false;
+  completedRulesDrawer.open = true;
   sourceKind = 'sample';
   currentFileTitle = 'Sample messy leads (.csv)';
   currentFileSizeLabel = 'Built-in example';
@@ -633,7 +633,7 @@ function handleFile(file) {
     appliedOptions = null;
     appliedResult = null;
     lastOutputCsv = '';
-    completedRulesDrawer.open = false;
+    completedRulesDrawer.open = true;
     sourceKind = 'upload';
     currentFileTitle = 'Local CSV file';
     currentFileSizeLabel = `${(file.size / 1024).toFixed(1)} KB`;
@@ -668,7 +668,7 @@ el('backToUploadedBtn').addEventListener('click', renderUploadedState);
 el('runCleanBtn').addEventListener('click', () => {
   activeView = 'cleaned';
   updateTabs();
-  completedRulesDrawer.open = false;
+  completedRulesDrawer.open = true;
   applyCleaningFromOriginal(true);
 });
 
