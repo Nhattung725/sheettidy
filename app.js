@@ -25,9 +25,11 @@ let rawInputText = '';
 let sourceKind = 'none'; // 'sample' | 'upload'
 let currentFileTitle = '';
 let currentFileSizeLabel = '';
+let detectedEncodingLabel = '';
+let detectedEncodingNote = '';
 
 // 2. UI flow & locks
-let uiState = 'empty'; // 'empty' | 'uploaded' | 'review' | 'completed'
+let uiState = 'empty'; // 'empty' | 'completed'
 let activeView = 'cleaned'; // 'cleaned' | 'raw'
 let isProcessing = false;
 
@@ -47,27 +49,21 @@ const fileInput = el('fileInput');
 const dropzone = el('dropzone');
 const globalAlert = el('globalAlert');
 const stateEmpty = el('stateEmpty');
-const stateUploaded = el('stateUploaded');
-const stateReview = el('stateReview');
 const stateCompleted = el('stateCompleted');
 
-const rulesFormBody = el('rulesFormBody');
-const reviewRulesSlot = el('reviewRulesSlot');
-const completedRulesSlot = el('completedRulesSlot');
 const completedRulesDrawer = el('completedRulesDrawer');
 const appliedRulesSummary = el('appliedRulesSummary');
-
 const quickDelimiterSelect = el('quickDelimiterSelect');
 const delimiterSelect = el('delimiterSelect');
-const uploadedPreviewContainer = el('uploadedPreviewContainer');
-const uploadedPreviewSummary = el('uploadedPreviewSummary');
-const reviewWarningsBox = el('reviewWarningsBox');
+const encodingNoticeBox = el('encodingNoticeBox');
+const warningsBox = el('warningsBox');
+const exportFeedback = el('exportFeedback');
+const changesDetailsBox = el('changesDetailsBox');
+const changesSummaryText = el('changesSummaryText');
 const issuesList = el('issuesList');
 const previewContainer = el('previewContainer');
 const previewSummary = el('previewSummary');
 const runTiming = el('runTiming');
-const warningsBox = el('warningsBox');
-const exportFeedback = el('exportFeedback');
 const downloadCsvBtn = el('downloadCsvBtn');
 const copyCsvBtn = el('copyCsvBtn');
 
@@ -161,31 +157,50 @@ function setGlobalError(message) {
   }
   globalAlert.hidden = false;
   globalAlert.textContent = message;
+  if (typeof globalAlert.scrollIntoView === 'function') {
+    globalAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 function setUIState(nextState) {
   uiState = nextState;
   stateEmpty.hidden = nextState !== 'empty';
-  stateUploaded.hidden = nextState !== 'uploaded';
-  stateReview.hidden = nextState !== 'review';
   stateCompleted.hidden = nextState !== 'completed';
 
-  // Keep the single shared #rulesFormBody mounted in the active rules container
-  if (nextState === 'completed') {
-    if (rulesFormBody.parentElement !== completedRulesSlot) {
-      completedRulesSlot.appendChild(rulesFormBody);
-    }
-  } else if (rulesFormBody.parentElement !== reviewRulesSlot) {
-    reviewRulesSlot.appendChild(rulesFormBody);
-  }
-
-  const order = ['empty', 'uploaded', 'review', 'completed'];
+  const order = ['empty', 'completed'];
   const activeIdx = order.indexOf(nextState);
   document.querySelectorAll('#stepTrail .step-item').forEach((item) => {
     const idx = order.indexOf(item.getAttribute('data-step'));
     item.classList.toggle('active', idx === activeIdx);
     item.classList.toggle('done', idx < activeIdx);
   });
+}
+
+function goHome() {
+  if (isProcessing) return;
+  rawInputText = '';
+  sourceKind = 'none';
+  currentFileTitle = '';
+  currentFileSizeLabel = '';
+  detectedEncodingLabel = '';
+  detectedEncodingNote = '';
+  appliedOptions = null;
+  appliedResult = null;
+  lastOutputCsv = '';
+  activeView = 'cleaned';
+  updateTabs();
+  setGlobalError('');
+  encodingNoticeBox.hidden = true;
+  encodingNoticeBox.textContent = '';
+  warningsBox.hidden = true;
+  warningsBox.textContent = '';
+  exportFeedback.hidden = true;
+  exportFeedback.textContent = '';
+  changesDetailsBox.open = false;
+  downloadCsvBtn.disabled = true;
+  copyCsvBtn.disabled = true;
+  setUIState('empty');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function readOptions() {
@@ -238,7 +253,7 @@ function renderTableInto(container, headers, rows) {
   if (!headers.length && !rows.length) {
     const empty = document.createElement('div');
     empty.className = 'table-empty';
-    empty.textContent = 'No rows detected. Try changing the separator or uploading a non-empty CSV file.';
+    empty.textContent = 'No rows detected. Try changing the Separator dropdown or uploading a non-empty CSV file.';
     container.appendChild(empty);
     return;
   }
@@ -281,38 +296,210 @@ function renderTableInto(container, headers, rows) {
   container.appendChild(table);
 }
 
-function renderUploadedState() {
-  if (!rawInputText || isProcessing) return;
+function looksLikeSpreadsheetMarkup(text) {
+  const head = text.replace(/^\uFEFF/, '').trimStart().slice(0, 500).toLowerCase();
+  if (head.startsWith('<!doctype html') || head.startsWith('<html') || head.startsWith('<table')) {
+    return true;
+  }
+  if (
+    head.startsWith('<?xml') &&
+    (head.includes('excel.sheet') ||
+      head.includes('schemas-microsoft-com:office:spreadsheet') ||
+      head.includes('<workbook'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function decodeLegacyAnsi(bytes) {
+  const cand1258 = new TextDecoder('windows-1258').decode(bytes);
+  const validCombining = (cand1258.match(/[aeiouyâêôăơư][\u0300\u0301\u0303\u0309\u0323]/gi) || []).length;
+  const misplacedCombining = (cand1258.match(/(?:^|[^aeiouyâêôăơư])[\u0300\u0301\u0303\u0309\u0323]/gi) || []).length;
+  const vnUnique = (cand1258.match(/[ăĂđĐơƠưƯ₫]/g) || []).length;
+
+  if (misplacedCombining === 0 && (validCombining > 0 || vnUnique > 0)) {
+    return {
+      text: cand1258.normalize('NFC'),
+      encodingLabel: 'Windows-1258',
+    };
+  }
+  return {
+    text: new TextDecoder('windows-1252').decode(bytes),
+    encodingLabel: 'Windows-1252',
+  };
+}
+
+function decodeUploadedBytes(bytes, fileName = '') {
+  if (!bytes || bytes.length === 0) {
+    return {
+      ok: false,
+      error: 'This file is empty (0 bytes). Please choose a non-empty CSV, TSV, or TXT file.',
+    };
+  }
+
+  const excelBinaryTip =
+    'This looks like an Excel workbook (.xlsx / .xls), which cannot be cleaned directly as plain text. In Excel, choose File → Save As → CSV UTF-8 (Comma delimited) (.csv) — or CSV (.csv) — and upload that exported file.';
+
+  // ZIP-based spreadsheets (.xlsx, .xlsm, .xlsb, .ods, .numbers)
+  const isZip =
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x01);
+  if (isZip) {
+    return { ok: false, error: excelBinaryTip };
+  }
+
+  // Legacy OLE2 Compound Binary (.xls 97-2003)
+  const isOle2 =
+    bytes.length >= 8 &&
+    bytes[0] === 0xd0 &&
+    bytes[1] === 0xcf &&
+    bytes[2] === 0x11 &&
+    bytes[3] === 0xe0 &&
+    bytes[4] === 0xa1 &&
+    bytes[5] === 0xb1 &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0xe1;
+  if (isOle2) {
+    return { ok: false, error: excelBinaryTip };
+  }
+
+  // PDF files
+  const isPdf =
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d;
+  if (isPdf) {
+    return {
+      ok: false,
+      error: 'PDF files cannot be cleaned here. Export your table from Excel or Google Sheets as CSV (.csv) and upload it instead.',
+    };
+  }
+
+  // UTF-16LE / UTF-16BE with BOM (common for Excel "Unicode Text (.txt)" and Mac CSV UTF-16 exports)
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    const body = bytes.subarray(2, bytes.length - ((bytes.length - 2) % 2));
+    const text = new TextDecoder('utf-16le').decode(body);
+    if (looksLikeSpreadsheetMarkup(text)) {
+      return { ok: false, error: excelBinaryTip };
+    }
+    return {
+      ok: true,
+      text,
+      encodingLabel: 'UTF-16LE',
+      notice:
+        'Detected UTF-16 encoding (common in Excel “Unicode Text” exports) and converted it to readable UTF-8 for preview and download.',
+    };
+  }
+
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    const body = bytes.subarray(2, bytes.length - ((bytes.length - 2) % 2));
+    const text = new TextDecoder('utf-16be').decode(body);
+    if (looksLikeSpreadsheetMarkup(text)) {
+      return { ok: false, error: excelBinaryTip };
+    }
+    return {
+      ok: true,
+      text,
+      encodingLabel: 'UTF-16BE',
+      notice:
+        'Detected UTF-16BE encoding and converted it to readable UTF-8 for preview and download.',
+    };
+  }
+
+  // Heuristic UTF-16 without BOM
+  const hasUtf8Bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  if (!hasUtf8Bom && bytes.length >= 8) {
+    const sampleEnd = Math.min(bytes.length, 512) & ~1;
+    let evenZeros = 0;
+    let oddZeros = 0;
+    const pairs = sampleEnd / 2;
+    for (let i = 0; i < sampleEnd; i += 2) {
+      if (bytes[i] === 0) evenZeros += 1;
+      if (bytes[i + 1] === 0) oddZeros += 1;
+    }
+    if (pairs > 0 && oddZeros / pairs > 0.35 && evenZeros / pairs < 0.05) {
+      const body = bytes.subarray(0, bytes.length - (bytes.length % 2));
+      const text = new TextDecoder('utf-16le').decode(body);
+      if (looksLikeSpreadsheetMarkup(text)) {
+        return { ok: false, error: excelBinaryTip };
+      }
+      return {
+        ok: true,
+        text,
+        encodingLabel: 'UTF-16LE',
+        notice:
+          'Detected UTF-16 encoding and converted it to readable UTF-8 for preview and download.',
+      };
+    }
+    if (pairs > 0 && evenZeros / pairs > 0.35 && oddZeros / pairs < 0.05) {
+      const body = bytes.subarray(0, bytes.length - (bytes.length % 2));
+      const text = new TextDecoder('utf-16be').decode(body);
+      if (looksLikeSpreadsheetMarkup(text)) {
+        return { ok: false, error: excelBinaryTip };
+      }
+      return {
+        ok: true,
+        text,
+        encodingLabel: 'UTF-16BE',
+        notice:
+          'Detected UTF-16BE encoding and converted it to readable UTF-8 for preview and download.',
+      };
+    }
+  }
+
+  // Binary control-byte guard (after ruling out UTF-16)
+  const checkSample = bytes.subarray(0, Math.min(bytes.length, 2048));
+  let hasNull = false;
+  let ctrlCount = 0;
+  for (let i = 0; i < checkSample.length; i++) {
+    const b = checkSample[i];
+    if (b === 0) {
+      hasNull = true;
+      ctrlCount += 1;
+    } else if (b < 0x09 || (b >= 0x0e && b <= 0x1f)) {
+      ctrlCount += 1;
+    }
+  }
+  const hasBinaryExt = /\.(xlsx|xlsm|xlsb|xls|ods|numbers|pdf|zip)$/i.test(fileName);
+  if ((hasBinaryExt && (hasNull || ctrlCount > 2)) || hasNull || ctrlCount / checkSample.length > 0.03) {
+    return {
+      ok: false,
+      error: hasBinaryExt
+        ? excelBinaryTip
+        : 'This appears to be a binary file rather than plain CSV/TSV text. If it came from Excel, choose File → Save As → CSV UTF-8 (.csv) and upload the exported file.',
+    };
+  }
+
+  // Strict UTF-8 first (preserving BOM so csv-engine records hadBom cleanly)
   try {
-    setGlobalError('');
-    const parsed = parseCSV(rawInputText, delimiterSelect.value);
-    const hasHeader = el('optHasHeader').checked;
-    const rawHeaders =
-      hasHeader && parsed.rows.length > 0
-        ? parsed.rows[0]
-        : Array.from({ length: parsed.rows[0]?.length || 0 }, (_, i) => `Column ${i + 1}`);
-    const rawData = hasHeader ? parsed.rows.slice(1) : parsed.rows;
-
-    el('uploadedFileName').textContent = currentFileTitle;
-    const parts = [
-      plural(rawData.length, 'data row'),
-      plural(rawHeaders.length, 'column'),
-      formatDelimiterLabel(parsed.delimiter),
-    ];
-    if (currentFileSizeLabel) parts.push(currentFileSizeLabel);
-    if (parsed.hadBom) parts.push('Hidden UTF-8 BOM detected');
-    el('uploadedFileMeta').textContent = parts.join(' · ');
-
-    renderTableInto(uploadedPreviewContainer, rawHeaders, rawData);
-    uploadedPreviewSummary.textContent =
-      rawData.length > PREVIEW_ROW_LIMIT
-        ? `Showing first ${PREVIEW_ROW_LIMIT} of ${rawData.length.toLocaleString()} raw rows.`
-        : `Showing all ${rawData.length.toLocaleString()} raw rows (${rawHeaders.length} columns).`;
-
-    setUIState('uploaded');
+    const utf8Text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    if (looksLikeSpreadsheetMarkup(utf8Text)) {
+      return { ok: false, error: excelBinaryTip };
+    }
+    return {
+      ok: true,
+      text: utf8Text,
+      encodingLabel: '',
+      notice: '',
+    };
   } catch {
-    setGlobalError('Could not read this file as CSV/TSV. Please verify it is a plain text table file.');
-    trackEvent('clean_failed', { error_code: 'parse_error' });
+    // Non-UTF-8 bytes (e.g. Excel "CSV (Comma delimited)" Windows ANSI export)
+    const legacy = decodeLegacyAnsi(bytes);
+    if (looksLikeSpreadsheetMarkup(legacy.text)) {
+      return { ok: false, error: excelBinaryTip };
+    }
+    return {
+      ok: true,
+      text: legacy.text,
+      encodingLabel: legacy.encodingLabel,
+      notice: `Detected legacy Excel encoding (${legacy.encodingLabel}) and converted accented characters to UTF-8 automatically. Your download will be saved as standard UTF-8 CSV.`,
+    };
   }
 }
 
@@ -355,108 +542,94 @@ function createIssueRow(title, detail, tone = 'normal') {
   return li;
 }
 
-function renderReviewState() {
-  if (!rawInputText || isProcessing) return;
-  try {
-    setGlobalError('');
-    const opts = readOptions();
-    const res = cleanCSV(rawInputText, opts);
-    const s = res.stats;
+function renderChangesDetails(s) {
+  issuesList.textContent = '';
+  const items = [];
 
-    el('reviewFileMeta').textContent = `${currentFileTitle} · ${plural(s.inputRows, 'row')} → ${plural(s.outputRows, 'clean row')} (${plural(s.outputCols, 'column')}) · ${formatDelimiterLabel(s.detectedDelimiter)}`;
+  if (detectedEncodingLabel) {
+    items.push({
+      title: `Converted legacy Excel encoding (${detectedEncodingLabel}) to UTF-8`,
+      detail: 'Accented characters were decoded automatically and will export as clean UTF-8 CSV.',
+    });
+  }
+  if (s.hadBom) {
+    items.push({
+      title: 'Removed hidden encoding marker (BOM) from start of file',
+      detail: 'Keeps the first column header clean while allowing optional UTF-8 BOM on export.',
+    });
+  }
+  if (s.emptyRowsRemoved > 0 || s.emptyColsRemoved > 0) {
+    const parts = [];
+    if (s.emptyRowsRemoved > 0) parts.push(plural(s.emptyRowsRemoved, 'blank row'));
+    if (s.emptyColsRemoved > 0) parts.push(plural(s.emptyColsRemoved, 'blank column'));
+    items.push({
+      title: `Removed ${parts.join(' and ')}`,
+      detail: 'Completely empty rows and columns were cleared out.',
+    });
+  }
+  if (s.duplicateRowsRemoved > 0) {
+    items.push({
+      title: `Dropped ${plural(s.duplicateRowsRemoved, 'duplicate row')}`,
+      detail: 'Kept the first occurrence and removed repeated rows.',
+    });
+  }
+  if (s.newlinesFlattened > 0) {
+    items.push({
+      title: `Flattened line breaks inside ${plural(s.newlinesFlattened, 'cell')}`,
+      detail: 'Prevents multi-line notes from splitting into broken spreadsheet rows.',
+    });
+  }
+  if (s.cellsTrimmed > 0) {
+    items.push({
+      title: `Trimmed extra spacing in ${plural(s.cellsTrimmed, 'cell')}`,
+      detail: 'Cleaned up leading, trailing, and repeated internal spaces.',
+    });
+  }
+  if (s.headersRenamed > 0) {
+    items.push({
+      title: `Standardized ${plural(s.headersRenamed, 'column header')}`,
+      detail: 'Applied your selected column name style and resolved duplicate/blank names.',
+    });
+  }
+  if (s.formulasGuarded > 0) {
+    const verb = s.formulasGuarded === 1 ? 'starts' : 'start';
+    items.push({
+      title: `Protected ${plural(s.formulasGuarded, 'cell')} that ${verb} with =, +, -, or @`,
+      detail: "Added a leading ' prefix so Excel treats text and phone numbers safely instead of running them as formulas.",
+      tone: 'warn',
+    });
+  }
+  if (s.datesNormalized > 0) {
+    items.push({
+      title: `Standardized ${plural(s.datesNormalized, 'unambiguous date')} to YYYY-MM-DD`,
+      detail: 'Left ambiguous dates untouched to avoid swapping day and month.',
+    });
+  }
+  if (s.numbersCleaned > 0) {
+    items.push({
+      title: `Simplified ${plural(s.numbersCleaned, 'currency value')}`,
+      detail: 'Removed currency symbols and thousand commas for numeric formulas.',
+    });
+  }
 
-    if (res.warnings.length > 0) {
-      reviewWarningsBox.hidden = false;
-      reviewWarningsBox.textContent = res.warnings.join(' ');
-    } else {
-      reviewWarningsBox.hidden = true;
-      reviewWarningsBox.textContent = '';
-    }
-
-    issuesList.textContent = '';
-    const items = [];
-
-    if (s.hadBom) {
-      items.push({
-        title: 'Hidden encoding marker (BOM) at start of file',
-        detail: 'Will be removed before parsing so the first column name stays clean.',
-      });
-    }
-    if (s.emptyRowsRemoved > 0 || s.emptyColsRemoved > 0) {
-      const parts = [];
-      if (s.emptyRowsRemoved > 0) parts.push(plural(s.emptyRowsRemoved, 'blank row'));
-      if (s.emptyColsRemoved > 0) parts.push(plural(s.emptyColsRemoved, 'blank column'));
-      items.push({
-        title: `${parts.join(' and ')} found`,
-        detail: 'Completely empty rows and columns will be removed.',
-      });
-    }
-    if (s.duplicateRowsRemoved > 0) {
-      items.push({
-        title: `${plural(s.duplicateRowsRemoved, 'duplicate row')} detected`,
-        detail: 'Repeated rows will be dropped, keeping the first occurrence.',
-      });
-    }
-    if (s.newlinesFlattened > 0) {
-      items.push({
-        title: `${plural(s.newlinesFlattened, 'cell')} with line breaks inside`,
-        detail: 'Line breaks will be flattened so records stay on a single row.',
-      });
-    }
-    if (s.cellsTrimmed > 0) {
-      items.push({
-        title: `${plural(s.cellsTrimmed, 'cell')} with extra spacing`,
-        detail: 'Leading, trailing, and repeated spaces will be tidied.',
-      });
-    }
-    if (s.headersRenamed > 0) {
-      items.push({
-        title: `${plural(s.headersRenamed, 'column header')} will be standardized`,
-        detail: 'Tidies spacing and resolves any blank or duplicate column names.',
-      });
-    }
+  if (items.length === 0) {
+    changesSummaryText.textContent = 'What changed (no messy issues detected — file already clean)';
+    issuesList.appendChild(
+      createIssueRow(
+        'No changes needed under the active rules',
+        'Toggle any rule on the left if you want to adjust headers, dates, or currency.',
+        'clean'
+      )
+    );
+  } else {
+    const summaryParts = [plural(items.length, 'adjustment')];
     if (s.formulasGuarded > 0) {
-      const verb = s.formulasGuarded === 1 ? 'starts' : 'start';
-      items.push({
-        title: `${plural(s.formulasGuarded, 'cell')} ${verb} with =, +, -, or @`,
-        detail: 'Will be prefixed safely so Excel does not evaluate text or phone numbers as formulas.',
-        tone: 'warn',
-      });
+      summaryParts.push(`${plural(s.formulasGuarded, 'cell')} protected with ' for Excel`);
     }
-    if (s.datesNormalized > 0) {
-      items.push({
-        title: `${plural(s.datesNormalized, 'unambiguous date')} can be standardized`,
-        detail: 'Converted to YYYY-MM-DD while leaving ambiguous dates untouched.',
-      });
+    changesSummaryText.textContent = `What changed (${summaryParts.join(' · ')})`;
+    for (const item of items) {
+      issuesList.appendChild(createIssueRow(item.title, item.detail, item.tone || 'normal'));
     }
-    if (s.numbersCleaned > 0) {
-      items.push({
-        title: `${plural(s.numbersCleaned, 'currency value')} can be simplified`,
-        detail: 'Currency symbols and thousand commas removed for numeric use.',
-      });
-    }
-
-    if (items.length === 0) {
-      el('reviewFindingsLead').textContent = 'No major issues detected — your file already looks clean.';
-      issuesList.appendChild(
-        createIssueRow(
-          'Ready to export as-is or apply formatting preferences',
-          'Use the rules on the right if you want to standardize column names, dates, or currency.',
-          'clean'
-        )
-      );
-    } else {
-      el('reviewFindingsLead').textContent = `${plural(items.length, 'item')} ready to clean across ${plural(s.inputRows, 'row')}. Nothing has been modified yet.`;
-      for (const item of items) {
-        issuesList.appendChild(createIssueRow(item.title, item.detail, item.tone || 'normal'));
-      }
-    }
-
-    setUIState('review');
-  } catch (err) {
-    setGlobalError('Could not inspect this file. Check the separator or verify it is a plain UTF-8 CSV/TSV.');
-    const code = err instanceof TypeError ? 'parse_error' : 'clean_error';
-    trackEvent('clean_failed', { error_code: code });
   }
 }
 
@@ -469,20 +642,22 @@ function renderCompletedPreview() {
   el('statDupes').textContent = String(s.duplicateRowsRemoved.toLocaleString());
   el('statFixed').textContent = `${plural(s.cellsTrimmed, 'cell')} · ${s.formulasGuarded.toLocaleString()} guarded`;
 
-  const summaryBits = [`${plural(s.inputRows, 'row')} cleaned to ${plural(s.outputRows, 'row')} (${plural(s.outputCols, 'column')})`];
-  if (s.emptyRowsRemoved + s.emptyColsRemoved > 0) {
-    summaryBits.push(`${s.emptyRowsRemoved + s.emptyColsRemoved} blanks removed`);
-  }
-  if (s.duplicateRowsRemoved > 0) {
-    summaryBits.push(`${plural(s.duplicateRowsRemoved, 'duplicate')} dropped`);
-  }
-  if (s.formulasGuarded > 0) {
-    summaryBits.push(`${plural(s.formulasGuarded, 'cell')} protected for Excel`);
-  }
-  el('completedLead').textContent = summaryBits.join(' · ');
+  const fileParts = [currentFileTitle];
+  if (currentFileSizeLabel) fileParts.push(currentFileSizeLabel);
+  if (detectedEncodingLabel) fileParts.push(`Converted from ${detectedEncodingLabel}`);
+  fileParts.push(`${plural(s.inputRows, 'row')} → ${plural(s.outputRows, 'clean row')} (${plural(s.outputCols, 'column')})`);
+  el('completedLead').textContent = fileParts.join(' · ');
 
   appliedRulesSummary.textContent = formatAppliedRulesSummary(appliedOptions);
-  runTiming.textContent = `${formatDelimiterLabel(s.detectedDelimiter)}${s.hadBom ? ' · BOM stripped' : ''} · ${s.durationMs}ms`;
+  runTiming.textContent = `${formatDelimiterLabel(s.detectedDelimiter)}${detectedEncodingLabel ? ` · ${detectedEncodingLabel} → UTF-8` : ''}${s.hadBom ? ' · BOM stripped' : ''} · ${s.durationMs}ms`;
+
+  if (detectedEncodingNote) {
+    encodingNoticeBox.hidden = false;
+    encodingNoticeBox.textContent = detectedEncodingNote;
+  } else {
+    encodingNoticeBox.hidden = true;
+    encodingNoticeBox.textContent = '';
+  }
 
   if (appliedResult.warnings.length > 0) {
     warningsBox.hidden = false;
@@ -491,6 +666,8 @@ function renderCompletedPreview() {
     warningsBox.hidden = true;
     warningsBox.textContent = '';
   }
+
+  renderChangesDetails(s);
 
   if (activeView === 'cleaned') {
     renderTableInto(previewContainer, appliedResult.headers, appliedResult.rows);
@@ -519,7 +696,6 @@ function renderCompletedPreview() {
 function applyCleaningFromOriginal(emitEvent = false) {
   if (!rawInputText || isProcessing) return;
   isProcessing = true;
-  el('runCleanBtn').disabled = true;
 
   try {
     setGlobalError('');
@@ -543,29 +719,31 @@ function applyCleaningFromOriginal(emitEvent = false) {
     }
   } catch (err) {
     // Keep previous valid result & rawInputText intact on processing error
-    setGlobalError('Could not apply those settings cleanly. Your original file and previous valid result are still intact.');
+    setGlobalError('Could not apply those settings cleanly. Please check the Separator dropdown or verify the file is a valid CSV/TSV.');
     const code = err instanceof TypeError ? 'parse_error' : 'clean_error';
     trackEvent('clean_failed', { error_code: code });
   } finally {
     isProcessing = false;
-    el('runCleanBtn').disabled = false;
   }
 }
 
 function loadSample() {
   if (isProcessing) return;
   rawInputText = SAMPLE_CSV;
+  detectedEncodingLabel = '';
+  detectedEncodingNote = '';
   appliedOptions = null;
   appliedResult = null;
   lastOutputCsv = '';
   completedRulesDrawer.open = true;
+  changesDetailsBox.open = false;
   sourceKind = 'sample';
   currentFileTitle = 'Sample messy leads (.csv)';
   currentFileSizeLabel = 'Built-in example';
   activeView = 'cleaned';
   updateTabs();
   trackEvent('sample_loaded', { row_bucket: '1-100' });
-  renderUploadedState();
+  applyCleaningFromOriginal(true);
 }
 
 function handleFile(file) {
@@ -577,24 +755,35 @@ function handleFile(file) {
   }
   const reader = new FileReader();
   reader.onload = () => {
-    rawInputText = String(reader.result || '');
+    const bytes = reader.result instanceof ArrayBuffer ? new Uint8Array(reader.result) : new Uint8Array();
+    const decoded = decodeUploadedBytes(bytes, file.name);
+    if (!decoded.ok) {
+      setGlobalError(decoded.error);
+      trackEvent('clean_failed', { error_code: 'parse_error' });
+      return;
+    }
+
+    rawInputText = decoded.text;
+    detectedEncodingLabel = decoded.encodingLabel || '';
+    detectedEncodingNote = decoded.notice || '';
     appliedOptions = null;
     appliedResult = null;
     lastOutputCsv = '';
     completedRulesDrawer.open = true;
+    changesDetailsBox.open = false;
     sourceKind = 'upload';
     currentFileTitle = 'Local CSV file';
     currentFileSizeLabel = `${(file.size / 1024).toFixed(1)} KB`;
     activeView = 'cleaned';
     updateTabs();
     trackEvent('file_loaded_local', { row_bucket: 'unknown' });
-    renderUploadedState();
+    applyCleaningFromOriginal(true);
   };
   reader.onerror = () => {
     setGlobalError('Could not read that file in the browser. Please verify it is a plain text CSV/TSV file.');
     trackEvent('clean_failed', { error_code: 'file_read_error' });
   };
-  reader.readAsText(file, 'utf-8');
+  reader.readAsArrayBuffer(file);
 }
 
 function updateTabs() {
@@ -611,13 +800,19 @@ document.querySelectorAll('[data-upload-trigger]').forEach((btn) => {
   btn.addEventListener('click', () => fileInput.click());
 });
 el('loadSampleBtn').addEventListener('click', loadSample);
-el('inspectBtn').addEventListener('click', renderReviewState);
-el('backToUploadedBtn').addEventListener('click', renderUploadedState);
-el('runCleanBtn').addEventListener('click', () => {
-  activeView = 'cleaned';
-  updateTabs();
-  completedRulesDrawer.open = true;
-  applyCleaningFromOriginal(true);
+el('backHomeBtn').addEventListener('click', goHome);
+
+el('brandHomeLink').addEventListener('click', (e) => {
+  if (uiState !== 'empty') {
+    e.preventDefault();
+    goHome();
+  }
+});
+el('navCleanerLink').addEventListener('click', (e) => {
+  if (uiState !== 'empty') {
+    e.preventDefault();
+    goHome();
+  }
 });
 
 fileInput.addEventListener('change', (e) => {
@@ -641,12 +836,10 @@ dropzone.addEventListener('drop', (e) => {
   handleFile(e.dataTransfer?.files?.[0]);
 });
 
-// Sync quick delimiter in Uploaded state with Advanced delimiterSelect
+// Two-way sync between Quick Separator in table toolbar and Advanced delimiterSelect
 quickDelimiterSelect.addEventListener('change', () => {
   delimiterSelect.value = quickDelimiterSelect.value;
-  if (uiState === 'uploaded') {
-    renderUploadedState();
-  } else if (uiState === 'completed') {
+  if (uiState === 'completed') {
     applyCleaningFromOriginal(false);
   }
 });
@@ -662,9 +855,7 @@ const controlIds = [
 ];
 for (const cid of controlIds) {
   el(cid).addEventListener('change', () => {
-    if (uiState === 'review') {
-      renderReviewState();
-    } else if (uiState === 'completed') {
+    if (uiState === 'completed') {
       // Immediately re-run from immutable original rawInputText (no auto-download)
       applyCleaningFromOriginal(false);
     }

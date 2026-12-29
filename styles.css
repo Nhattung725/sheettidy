@@ -594,7 +594,8 @@ input[type="text"] {
 }
 
 .advanced-box[open] > summary .chev-icon,
-.rules-drawer[open] > summary .chev-icon {
+.rules-drawer[open] > summary .chev-icon,
+.changes-details[open] > summary .chev-icon {
   transform: rotate(90deg);
 }
 
@@ -643,14 +644,19 @@ input[type="text"] {
 
 .rules-drawer-title {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 9px;
   min-width: 0;
+  width: 100%;
 }
 
 .rules-drawer-title .chev-icon {
-  margin-top: 3px;
   color: var(--accent);
+}
+
+.rules-drawer-heading-wrap {
+  min-width: 0;
+  flex: 1;
 }
 
 .rules-drawer-heading {
@@ -667,6 +673,13 @@ input[type="text"] {
   color: var(--ink-secondary);
   margin-top: 2px;
   line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rules-drawer[open] .rules-drawer-applied {
+  display: none;
 }
 
 .rules-drawer-body {
@@ -682,6 +695,42 @@ input[type="text"] {
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--ink-secondary);
+}
+
+/* ── Collapsible What Changed Details ── */
+.changes-details {
+  overflow: hidden;
+}
+
+.changes-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-strong);
+  user-select: none;
+  transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.changes-summary::-webkit-details-marker {
+  display: none;
+}
+
+.changes-summary:hover {
+  background: var(--bg);
+}
+
+.changes-summary .chev-icon {
+  color: var(--accent);
+}
+
+.changes-body {
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
 }
 
 /* ── State 4: Completed ── */
