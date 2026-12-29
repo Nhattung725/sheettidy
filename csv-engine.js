@@ -239,7 +239,6 @@ function neutralizeFormula(val) {
   const core = trimmed.trimEnd();
   // Safe: leave negative numbers/currency (e.g. -42, -1,250.50, -$12.50) and phone numbers (+1-555-2233) untouched
   if (first === '-' && /^-\s*(?:[$€£¥]\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(core)) return val;
-  if (first === '+' && /^\+[\d\s\-().]{6,}$/.test(core)) return val;
   if (first === '=' || first === '+' || first === '-' || first === '@' || first === '\t' || first === '\r') {
     return `'${val}`;
   }
