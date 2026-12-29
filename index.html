@@ -8,7 +8,7 @@
       name="description"
       content="Clean messy CSV files in seconds inside your browser. Remove blank rows and duplicates, fix column headers, protect Excel imports, and export clean UTF-8 CSV without uploading your data."
     />
-    <link rel="stylesheet" href="./styles.css?v=7" />
+    <link rel="stylesheet" href="./styles.css?v=8" />
   </head>
   <body>
     <header class="topbar">
@@ -304,6 +304,87 @@
               </div>
             </div>
           </div>
+
+          <!-- Optional Inline Survey Card (renders calmly below results, 1.5s after first Download/Copy, skipped via localStorage flag) -->
+          <section class="surface survey-card" id="surveyCard" aria-labelledby="surveyCardTitle" hidden>
+            <div class="survey-card-head">
+              <div>
+                <h2 id="surveyCardTitle">Quick optional feedback</h2>
+                <p class="survey-subnote">No email required · skippable · asked once</p>
+              </div>
+              <button type="button" class="close-btn" id="closeSurveyBtn" aria-label="Dismiss survey">×</button>
+            </div>
+
+            <form id="surveyForm" novalidate>
+              <div class="survey-step-row" id="surveyStepFreq">
+                <p class="survey-prompt">How often do you clean messy CSV exports?</p>
+                <div class="freq-grid" role="radiogroup" aria-label="CSV cleaning frequency">
+                  <button type="button" class="freq-option" data-freq="daily" aria-pressed="false">Daily</button>
+                  <button type="button" class="freq-option" data-freq="weekly" aria-pressed="false">Weekly</button>
+                  <button type="button" class="freq-option" data-freq="monthly" aria-pressed="false">Monthly</button>
+                  <button type="button" class="freq-option" data-freq="rarely" aria-pressed="false">Rarely</button>
+                </div>
+              </div>
+
+              <div class="survey-branch" id="surveyStepPower" hidden>
+                <div class="survey-group">
+                  <span class="field-label">Which messy issues waste the most time? <span class="opt-tag">(optional, select all that apply)</span></span>
+                  <div class="pain-grid">
+                    <label class="check-row"><input type="checkbox" name="pain" value="encoding_bom" /><span>BOM / accents</span></label>
+                    <label class="check-row"><input type="checkbox" name="pain" value="delimiters" /><span>Delimiters</span></label>
+                    <label class="check-row"><input type="checkbox" name="pain" value="multiline_quotes" /><span>Multiline / quotes</span></label>
+                    <label class="check-row"><input type="checkbox" name="pain" value="duplicates" /><span>Duplicates</span></label>
+                    <label class="check-row"><input type="checkbox" name="pain" value="headers_formatting" /><span>Headers / blank rows</span></label>
+                    <label class="check-row"><input type="checkbox" name="pain" value="dates_currency" /><span>Dates / currency</span></label>
+                  </div>
+                </div>
+
+                <div class="survey-group">
+                  <span class="field-label">What would make SheetTidy more useful? <span class="opt-tag">(optional, choose 1)</span></span>
+                  <div class="feature-grid" role="radiogroup" aria-label="Most useful feature">
+                    <button type="button" class="survey-choice-opt feature-option" data-feature="multi_file" aria-pressed="false">Clean multiple files at once</button>
+                    <button type="button" class="survey-choice-opt feature-option" data-feature="saved_presets" aria-pressed="false">Save and reuse cleaning presets</button>
+                    <button type="button" class="survey-choice-opt feature-option" data-feature="merge_compare" aria-pressed="false">Merge / compare CSV files</button>
+                    <button type="button" class="survey-choice-opt feature-option" data-feature="google_sheets" aria-pressed="false">Google Sheets integration</button>
+                    <button type="button" class="survey-choice-opt feature-option" data-feature="advanced_rules" aria-pressed="false">More advanced cleaning rules</button>
+                    <button type="button" class="survey-choice-opt feature-option" data-feature="free_enough" aria-pressed="false">Current free version is enough</button>
+                  </div>
+                </div>
+
+                <div class="survey-group">
+                  <label class="field-label" for="surveyPowerComment">What would you automate first? <span class="opt-tag">(optional)</span></label>
+                  <input type="text" id="surveyPowerComment" maxlength="200" placeholder="Optional: e.g. weekly multi-file preset..." />
+                </div>
+
+                <div class="survey-group">
+                  <span class="field-label">Price preference for batch workflow tools? <span class="opt-tag">(optional, reference only — no waitlist)</span></span>
+                  <div class="survey-price-grid" role="radiogroup" aria-label="Price preference">
+                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="$9" aria-pressed="false">$9</button>
+                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="$19" aria-pressed="false">$19</button>
+                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="free_only" aria-pressed="false">Free only</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="survey-branch" id="surveyStepLight" hidden>
+                <div class="survey-group">
+                  <label class="field-label" for="surveyLightComment">
+                    What CSV headache brought you here today? <span class="opt-tag">(optional)</span>
+                  </label>
+                  <input type="text" id="surveyLightComment" maxlength="200" placeholder="Optional: e.g. broken Excel accents, duplicates..." />
+                </div>
+              </div>
+
+              <div class="survey-actions">
+                <span class="survey-privacy-note">No email, CSV content, or personal ID is collected.</span>
+                <div class="survey-buttons">
+                  <button type="button" class="btn btn-secondary" id="skipSurveyBtn">Skip</button>
+                  <button type="submit" class="btn btn-primary" id="submitSurveyBtn" hidden>Send feedback</button>
+                </div>
+              </div>
+              <div class="form-status" id="surveyStatus" aria-live="polite"></div>
+            </form>
+          </section>
         </div>
       </section>
     </main>
@@ -314,8 +395,10 @@
           <p class="footer-privacy-title">Privacy &amp; how SheetTidy works</p>
           <p class="footer-privacy-copy">
             Your CSV files stay in your browser. SheetTidy never uploads file contents, filenames, column names, or cell
-            values. To help improve the free beta, it only sends limited anonymous usage counts and optional survey
-            responses — with no emails, personal identifiers, cookies, or localStorage tracking.
+            values. To improve the free beta, it only sends anonymous aggregate usage counts and optional survey
+            responses — with no emails, no cookies, no persistent user IDs, and no browser fingerprinting. Your browser
+            only stores a single survey status flag (<code>completed</code> or <code>dismissed</code>) in
+            <code>localStorage</code> so the feedback card is not shown again.
           </p>
           <details class="privacy-details">
             <summary>Technical measurement &amp; beta details</summary>
@@ -326,100 +409,31 @@
               </li>
               <li>
                 A random per-tab <code>session_id</code> lives in tab RAM only (rotates on new tab or reload, never saved
-                to cookies or localStorage) to group steps within one tab (<code>unique_sessions</code> counts tabs, not
+                to cookies or <code>localStorage</code>) to group steps within one tab (<code>unique_sessions</code> counts tabs, not
                 unique users).
               </li>
               <li>
-                The optional Node server does not log raw IPs or write <code>ip_hash</code>/User-Agent to JSONL; logs are
-                retained for up to 90 days.
+                Only the local flag <code>sheettidy_survey_status</code> (<code>completed</code> or <code>dismissed</code>)
+                is written to <code>localStorage</code> when you actively submit or dismiss the optional feedback card.
               </li>
               <li>
-                Future ideas under consideration based on real usage: multi-file batch presets, saved recipes, fuzzy
-                duplicate matching, and Google Sheets export (no account or email waitlist in this beta).
+                Logs do not store raw IPs, <code>ip_hash</code>, or User-Agent headers, and are retained for up to 90 days.
+              </li>
+              <li>
+                No account, email collection, or waitlist exists in this beta.
               </li>
             </ul>
           </details>
         </div>
 
         <div class="footer-bottom">
-          <span>SheetTidy · Free Beta (AI/team-built micro-utility)</span>
+          <span>SheetTidy · Free Beta (v8 · zero-upload utility)</span>
           <span>File contents never leave your browser</span>
         </div>
       </div>
     </footer>
 
-    <!-- Optional Adaptive Survey Modal (shown at most once per tab session) -->
-    <div class="modal-backdrop" id="surveyModal" hidden>
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="surveyModalTitle">
-        <div class="modal-head">
-          <h2 id="surveyModalTitle">Quick optional feedback</h2>
-          <button type="button" class="close-btn" id="closeSurveyBtn" aria-label="Skip survey">×</button>
-        </div>
-
-        <form id="surveyForm" novalidate>
-          <div id="surveyStepFreq">
-            <p class="modal-copy">
-              How often do you clean messy CSV exports? (1 click — skippable, asked at most once per session.)
-            </p>
-            <div class="freq-grid" role="radiogroup" aria-label="CSV cleaning frequency">
-              <button type="button" class="freq-option" data-freq="daily">Daily</button>
-              <button type="button" class="freq-option" data-freq="weekly">Weekly</button>
-              <button type="button" class="freq-option" data-freq="monthly">Monthly</button>
-              <button type="button" class="freq-option" data-freq="rarely">Rarely</button>
-            </div>
-          </div>
-
-          <div id="surveyStepPower" hidden>
-            <p class="modal-copy">
-              Thanks! Up to 3 quick optional questions for frequent users (skip any):
-            </p>
-            <div class="survey-group">
-              <span class="field-label">1. Which messy issues waste the most time?</span>
-              <div class="pain-grid">
-                <label class="check-row"><input type="checkbox" name="pain" value="encoding_bom" /><span>BOM / accents</span></label>
-                <label class="check-row"><input type="checkbox" name="pain" value="delimiters" /><span>Delimiters</span></label>
-                <label class="check-row"><input type="checkbox" name="pain" value="multiline_quotes" /><span>Multiline / quotes</span></label>
-                <label class="check-row"><input type="checkbox" name="pain" value="duplicates" /><span>Duplicates</span></label>
-                <label class="check-row"><input type="checkbox" name="pain" value="headers_formatting" /><span>Headers / empty rows</span></label>
-                <label class="check-row"><input type="checkbox" name="pain" value="dates_currency" /><span>Dates / currency</span></label>
-              </div>
-            </div>
-            <div class="survey-group">
-              <label class="field-label" for="surveyPowerComment">2. What step would you automate first?</label>
-              <input type="text" id="surveyPowerComment" maxlength="200" placeholder="Optional: e.g. weekly batch preset..." />
-            </div>
-            <div class="survey-group">
-              <span class="field-label">3. Fair expected one-time price for Pro batch features?</span>
-              <div class="price-grid survey-price-grid" role="radiogroup" aria-label="Expected Pro price">
-                <button type="button" class="survey-price-opt" data-sprice="$9">$9</button>
-                <button type="button" class="survey-price-opt" data-sprice="$19">$19</button>
-                <button type="button" class="survey-price-opt" data-sprice="free_only">Free only</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="surveyStepLight" hidden>
-            <div class="survey-group">
-              <label class="field-label" for="surveyLightComment">
-                What CSV headache brought you here today? (optional)
-              </label>
-              <input type="text" id="surveyLightComment" maxlength="200" placeholder="e.g. broken Excel import, duplicates..." />
-            </div>
-          </div>
-
-          <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" id="skipSurveyBtn">Skip</button>
-            <button type="submit" class="btn btn-primary" id="submitSurveyBtn" hidden>Send feedback</button>
-          </div>
-          <p class="modal-note">
-            No CSV contents or personal identifiers are sent with survey responses (retained up to 90 days).
-          </p>
-          <div class="form-status" id="surveyStatus" aria-live="polite"></div>
-        </form>
-      </div>
-    </div>
-
-    <script src="./config.js?v=7"></script>
-    <script type="module" src="./app.js?v=7"></script>
+    <script src="./config.js?v=8"></script>
+    <script type="module" src="./app.js?v=8"></script>
   </body>
 </html>
