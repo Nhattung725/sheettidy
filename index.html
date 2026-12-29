@@ -158,107 +158,111 @@
               <h3>What Clean file will do</h3>
               <p class="panel-sub">Adjust any rule below before applying changes.</p>
 
-              <div class="control-group">
-                <label class="field-label" for="headerModeSelect">Column name style</label>
-                <select id="headerModeSelect">
-                  <option value="snake_case">Lowercase with underscores (e.g. full_name)</option>
-                  <option value="title">Readable Title Case (e.g. Full Name)</option>
-                  <option value="keep">Keep original column names</option>
-                </select>
-              </div>
-
-              <div class="control-group">
-                <label class="check-row">
-                  <input type="checkbox" id="optTrim" checked />
-                  <span>
-                    Remove extra spaces
-                    <small>Trims stray spaces at the start, end, or middle of cells</small>
-                  </span>
-                </label>
-                <label class="check-row">
-                  <input type="checkbox" id="optNewlines" checked />
-                  <span>
-                    Keep multi-line notes on one line
-                    <small>Prevents long notes from breaking into extra spreadsheet rows</small>
-                  </span>
-                </label>
-                <label class="check-row">
-                  <input type="checkbox" id="optEmptyRows" checked />
-                  <span>Remove completely blank rows</span>
-                </label>
-                <label class="check-row">
-                  <input type="checkbox" id="optEmptyCols" checked />
-                  <span>Remove completely blank columns</span>
-                </label>
-                <label class="check-row">
-                  <input type="checkbox" id="optDedupRows" checked />
-                  <span>Remove exact duplicate rows</span>
-                </label>
-                <label class="check-row">
-                  <input type="checkbox" id="optDedupCI" />
-                  <span>Ignore upper/lowercase when matching duplicates</span>
-                </label>
-              </div>
-
-              <details class="advanced-box">
-                <summary>
-                  <svg class="chev-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                  <span>Advanced options</span>
-                </summary>
-                <div class="advanced-body">
+              <div id="reviewRulesSlot">
+                <div id="rulesFormBody" class="rules-form-body">
                   <div class="control-group">
-                    <label class="field-label" for="delimiterSelect">Column separator (delimiter)</label>
-                    <select id="delimiterSelect">
-                      <option value="auto">Auto-detect (, ; Tab |)</option>
-                      <option value=",">Comma (,)</option>
-                      <option value=";">Semicolon (;)</option>
-                      <option value="&#9;">Tab (\t)</option>
-                      <option value="|">Pipe (|)</option>
+                    <label class="field-label" for="headerModeSelect">Column name style</label>
+                    <select id="headerModeSelect">
+                      <option value="snake_case">Lowercase with underscores (e.g. full_name)</option>
+                      <option value="title">Readable Title Case (e.g. Full Name)</option>
+                      <option value="keep">Keep original column names</option>
                     </select>
                   </div>
 
-                  <div class="control-group">
+                  <div class="control-group rules-checks-grid">
                     <label class="check-row">
-                      <input type="checkbox" id="optHasHeader" checked />
-                      <span>First row contains column headers</span>
-                    </label>
-                    <label class="check-row">
-                      <input type="checkbox" id="optDedupHeaders" checked />
-                      <span>Rename duplicate column names (e.g. email_2)</span>
-                    </label>
-                    <label class="check-row">
-                      <input type="checkbox" id="optNormalizeDates" />
+                      <input type="checkbox" id="optTrim" checked />
                       <span>
-                        Standardize clear dates to YYYY-MM-DD
-                        <small>Leaves ambiguous dates like 03/04/2026 unchanged</small>
+                        Remove extra spaces
+                        <small>Trims stray spaces at the start, end, or middle of cells</small>
                       </span>
                     </label>
                     <label class="check-row">
-                      <input type="checkbox" id="optCleanCurrency" />
+                      <input type="checkbox" id="optNewlines" checked />
                       <span>
-                        Strip currency symbols &amp; commas
-                        <small>Turns "$1,250.50" into 1250.50 for calculations</small>
+                        Keep multi-line notes on one line
+                        <small>Prevents long notes from breaking into extra spreadsheet rows</small>
                       </span>
                     </label>
                     <label class="check-row">
-                      <input type="checkbox" id="optFormulaGuard" checked />
-                      <span>
-                        Protect cells starting with =, +, -, @
-                        <small>Prevents Excel from running text or phone numbers as formulas</small>
-                      </span>
+                      <input type="checkbox" id="optEmptyRows" checked />
+                      <span>Remove completely blank rows</span>
                     </label>
                     <label class="check-row">
-                      <input type="checkbox" id="optExportBom" checked />
-                      <span>
-                        Include UTF-8 BOM for Excel
-                        <small>Keeps accented characters and Unicode readable when opened</small>
-                      </span>
+                      <input type="checkbox" id="optEmptyCols" checked />
+                      <span>Remove completely blank columns</span>
+                    </label>
+                    <label class="check-row">
+                      <input type="checkbox" id="optDedupRows" checked />
+                      <span>Remove exact duplicate rows</span>
+                    </label>
+                    <label class="check-row">
+                      <input type="checkbox" id="optDedupCI" />
+                      <span>Ignore upper/lowercase when matching duplicates</span>
                     </label>
                   </div>
+
+                  <details class="advanced-box" id="advancedOptionsBox">
+                    <summary>
+                      <svg class="chev-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <span>Advanced options</span>
+                    </summary>
+                    <div class="advanced-body">
+                      <div class="control-group">
+                        <label class="field-label" for="delimiterSelect">Column separator (delimiter)</label>
+                        <select id="delimiterSelect">
+                          <option value="auto">Auto-detect (, ; Tab |)</option>
+                          <option value=",">Comma (,)</option>
+                          <option value=";">Semicolon (;)</option>
+                          <option value="&#9;">Tab (\t)</option>
+                          <option value="|">Pipe (|)</option>
+                        </select>
+                      </div>
+
+                      <div class="control-group advanced-checks-grid">
+                        <label class="check-row">
+                          <input type="checkbox" id="optHasHeader" checked />
+                          <span>First row contains column headers</span>
+                        </label>
+                        <label class="check-row">
+                          <input type="checkbox" id="optDedupHeaders" checked />
+                          <span>Rename duplicate column names (e.g. email_2)</span>
+                        </label>
+                        <label class="check-row">
+                          <input type="checkbox" id="optNormalizeDates" />
+                          <span>
+                            Standardize clear dates to YYYY-MM-DD
+                            <small>Leaves ambiguous dates like 03/04/2026 unchanged</small>
+                          </span>
+                        </label>
+                        <label class="check-row">
+                          <input type="checkbox" id="optCleanCurrency" />
+                          <span>
+                            Strip currency symbols &amp; commas
+                            <small>Turns "$1,250.50" into 1250.50 for calculations</small>
+                          </span>
+                        </label>
+                        <label class="check-row">
+                          <input type="checkbox" id="optFormulaGuard" checked />
+                          <span>
+                            Protect cells starting with =, +, -, @
+                            <small>Prevents Excel from running text or phone numbers as formulas</small>
+                          </span>
+                        </label>
+                        <label class="check-row">
+                          <input type="checkbox" id="optExportBom" checked />
+                          <span>
+                            Include UTF-8 BOM for Excel
+                            <small>Keeps accented characters and Unicode readable when opened</small>
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  </details>
                 </div>
-              </details>
+              </div>
             </div>
           </div>
         </div>
@@ -304,6 +308,38 @@
             </div>
           </div>
 
+          <details class="surface rules-drawer" id="completedRulesDrawer">
+            <summary class="rules-drawer-summary">
+              <div class="rules-drawer-title">
+                <svg class="chev-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <div>
+                  <span class="rules-drawer-heading">Cleaning rules</span>
+                  <span class="rules-drawer-applied" id="appliedRulesSummary">—</span>
+                </div>
+              </div>
+              <span class="unsaved-indicator" id="unsavedRulesIndicator" hidden>Unsaved changes</span>
+            </summary>
+
+            <div class="rules-drawer-body">
+              <div id="completedRulesSlot" class="completed-rules-slot"></div>
+              <div class="rules-apply-bar">
+                <p class="rules-dirty-hint" id="rulesDirtyHint">
+                  Preview and download reflect your current applied rules. Changes re-run from the original file.
+                </p>
+                <div class="rules-apply-actions">
+                  <button type="button" class="btn btn-quiet" id="resetRulesBtn" hidden>Reset</button>
+                  <button type="button" class="btn btn-primary" id="applyRulesBtn" disabled>Apply changes</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div id="staleResultNotice" class="notice notice-warning" hidden>
+            Settings have been modified. The preview and download below still show your previously applied rules until you click Apply changes.
+          </div>
+
           <div class="surface table-card">
             <div class="toolbar">
               <div class="view-tabs" role="tablist" aria-label="Preview mode">
@@ -315,7 +351,6 @@
                 </button>
               </div>
               <div class="toolbar-actions">
-                <button type="button" class="btn btn-quiet" id="adjustRulesBtn">Adjust rules</button>
                 <button type="button" class="btn btn-quiet" data-upload-trigger>Clean another file</button>
               </div>
             </div>
