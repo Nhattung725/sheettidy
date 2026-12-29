@@ -8,5 +8,5 @@
  * (browsers block Mixed Content requests). See /exp_b0/server/DEPLOY_ORACLE_HTTPS.md.
  */
 window.SHEETTIDY_CONFIG = {
-  API_BASE: "",
+  API_BASE: "https://sheettidy-api.nhattung725.workers.dev",
 };
