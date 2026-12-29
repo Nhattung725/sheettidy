@@ -75,8 +75,8 @@ const surveyStepLight = el('surveyStepLight');
 const submitSurveyBtn = el('submitSurveyBtn');
 const surveyStatus = el('surveyStatus');
 
-// Best-effort fire-and-forget sender: prioritizes navigator.sendBeacon so events/feedback
-// are not dropped on early tab close, falling back to fetch(..., { keepalive: true }).
+// Best-effort fire-and-forget sender: uses fetch(..., { keepalive: true, credentials: 'omit' })
+// so cross-origin telemetry works cleanly without cookies or credentialed CORS preflight issues.
 function sendBestEffort(endpoint, payload) {
   if (!API_BASE) return;
   if (window.location.protocol === 'https:' && API_BASE.startsWith('http://')) {
@@ -88,15 +88,6 @@ function sendBestEffort(endpoint, payload) {
   const bodyStr = JSON.stringify(payload);
 
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      const blob = new Blob([bodyStr], { type: 'application/json' });
-      if (navigator.sendBeacon(url, blob)) return;
-    }
-  } catch {
-    // fallback to fetch keepalive below
-  }
-
-  try {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
     fetch(url, {
@@ -104,12 +95,23 @@ function sendBestEffort(endpoint, payload) {
       headers: { 'Content-Type': 'application/json' },
       body: bodyStr,
       keepalive: true,
+      credentials: 'omit',
       signal: controller ? controller.signal : undefined,
     })
       .catch(() => {})
       .finally(() => {
         if (timer) clearTimeout(timer);
       });
+    return;
+  } catch {
+    // fallback below
+  }
+
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([bodyStr], { type: 'text/plain;charset=UTF-8' });
+      navigator.sendBeacon(url, blob);
+    }
   } catch {
     // strictly non-blocking; never disrupt Clean/Download UX
   }
