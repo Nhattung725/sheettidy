@@ -19,10 +19,13 @@ const ALLOWED_ERROR_CODES = new Set([
   'unknown',
 ]);
 
+let uiState = 'empty'; // 'empty' | 'uploaded' | 'review' | 'completed'
 let rawInputText = '';
 let lastOutputCsv = '';
 let activeView = 'cleaned'; // 'cleaned' | 'raw'
 let sourceKind = 'none'; // 'sample' | 'upload'
+let currentFileTitle = '';
+let currentFileSizeLabel = '';
 let surveyShownThisSession = false;
 let selectedSurveyFreq = '';
 let selectedSurveyPrice = '';
@@ -31,13 +34,26 @@ const el = (id) => document.getElementById(id);
 
 const fileInput = el('fileInput');
 const dropzone = el('dropzone');
-const loadedFileLabel = el('loadedFileLabel');
+const globalAlert = el('globalAlert');
+const stateEmpty = el('stateEmpty');
+const stateUploaded = el('stateUploaded');
+const stateReview = el('stateReview');
+const stateCompleted = el('stateCompleted');
+
+const quickDelimiterSelect = el('quickDelimiterSelect');
+const delimiterSelect = el('delimiterSelect');
+const uploadedPreviewContainer = el('uploadedPreviewContainer');
+const uploadedPreviewSummary = el('uploadedPreviewSummary');
+const reviewWarningsBox = el('reviewWarningsBox');
+const issuesList = el('issuesList');
 const previewContainer = el('previewContainer');
 const previewSummary = el('previewSummary');
 const runTiming = el('runTiming');
 const warningsBox = el('warningsBox');
+const exportFeedback = el('exportFeedback');
 const downloadCsvBtn = el('downloadCsvBtn');
 const copyCsvBtn = el('copyCsvBtn');
+
 const surveyModal = el('surveyModal');
 const surveyForm = el('surveyForm');
 const surveyStepFreq = el('surveyStepFreq');
@@ -108,9 +124,47 @@ function getRowBucket(count) {
   return '10k+';
 }
 
+function formatDelimiterLabel(delim) {
+  if (delim === ',') return 'Comma (,)';
+  if (delim === ';') return 'Semicolon (;)';
+  if (delim === '\t') return 'Tab';
+  if (delim === '|') return 'Pipe (|)';
+  return delim || 'Comma (,)';
+}
+
+function plural(count, singular, pluralWord = `${singular}s`) {
+  return `${count.toLocaleString()} ${count === 1 ? singular : pluralWord}`;
+}
+
+function setGlobalError(message) {
+  if (!message) {
+    globalAlert.hidden = true;
+    globalAlert.textContent = '';
+    return;
+  }
+  globalAlert.hidden = false;
+  globalAlert.textContent = message;
+}
+
+function setUIState(nextState) {
+  uiState = nextState;
+  stateEmpty.hidden = nextState !== 'empty';
+  stateUploaded.hidden = nextState !== 'uploaded';
+  stateReview.hidden = nextState !== 'review';
+  stateCompleted.hidden = nextState !== 'completed';
+
+  const order = ['empty', 'uploaded', 'review', 'completed'];
+  const activeIdx = order.indexOf(nextState);
+  document.querySelectorAll('#stepTrail .step-item').forEach((item) => {
+    const idx = order.indexOf(item.getAttribute('data-step'));
+    item.classList.toggle('active', idx === activeIdx);
+    item.classList.toggle('done', idx < activeIdx);
+  });
+}
+
 function readOptions() {
   return {
-    delimiter: el('delimiterSelect').value,
+    delimiter: delimiterSelect.value,
     headerMode: el('headerModeSelect').value,
     hasHeader: el('optHasHeader').checked,
     trimWhitespace: el('optTrim').checked,
@@ -129,18 +183,14 @@ function readOptions() {
 }
 
 // 100% safe DOM table rendering using textContent ONLY (never innerHTML!)
-function renderTable(headers, rows) {
-  previewContainer.textContent = '';
+function renderTableInto(container, headers, rows) {
+  container.textContent = '';
 
   if (!headers.length && !rows.length) {
     const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    const h = document.createElement('h3');
-    h.textContent = 'No rows detected';
-    const p = document.createElement('p');
-    p.textContent = 'Check your delimiter selection or upload a non-empty CSV file.';
-    empty.append(h, p);
-    previewContainer.appendChild(empty);
+    empty.className = 'table-empty';
+    empty.textContent = 'No rows detected. Try changing the separator or uploading a non-empty CSV file.';
+    container.appendChild(empty);
     return;
   }
 
@@ -179,25 +229,218 @@ function renderTable(headers, rows) {
   }
 
   table.append(thead, tbody);
-  previewContainer.appendChild(table);
+  container.appendChild(table);
+}
+
+function renderUploadedState() {
+  if (!rawInputText) return;
+  try {
+    setGlobalError('');
+    const parsed = parseCSV(rawInputText, delimiterSelect.value);
+    const hasHeader = el('optHasHeader').checked;
+    const rawHeaders =
+      hasHeader && parsed.rows.length > 0
+        ? parsed.rows[0]
+        : Array.from({ length: parsed.rows[0]?.length || 0 }, (_, i) => `Column ${i + 1}`);
+    const rawData = hasHeader ? parsed.rows.slice(1) : parsed.rows;
+
+    el('uploadedFileName').textContent = currentFileTitle;
+    const parts = [
+      plural(rawData.length, 'data row'),
+      plural(rawHeaders.length, 'column'),
+      formatDelimiterLabel(parsed.delimiter),
+    ];
+    if (currentFileSizeLabel) parts.push(currentFileSizeLabel);
+    if (parsed.hadBom) parts.push('Hidden UTF-8 BOM detected');
+    el('uploadedFileMeta').textContent = parts.join(' · ');
+
+    renderTableInto(uploadedPreviewContainer, rawHeaders, rawData);
+    uploadedPreviewSummary.textContent =
+      rawData.length > PREVIEW_ROW_LIMIT
+        ? `Showing first ${PREVIEW_ROW_LIMIT} of ${rawData.length.toLocaleString()} raw rows.`
+        : `Showing all ${rawData.length.toLocaleString()} raw rows (${rawHeaders.length} columns).`;
+
+    setUIState('uploaded');
+  } catch {
+    setGlobalError('Could not read this file as CSV/TSV. Please verify it is a plain text table file.');
+    trackEvent('clean_failed', { error_code: 'parse_error' });
+  }
+}
+
+function createIssueRow(title, detail, tone = 'normal') {
+  const li = document.createElement('li');
+  li.className = `issue-row${tone === 'warn' ? ' is-warn' : tone === 'clean' ? ' is-clean' : ''}`;
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'issue-icon');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 20 20');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  if (tone === 'warn') {
+    path.setAttribute('d', 'M10 6v4m0 3.5h.01M3.5 16h13L10 3.5 3.5 16Z');
+  } else {
+    path.setAttribute('d', 'M4.5 10.2 8.2 14l7.3-7.6');
+  }
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '1.6');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(path);
+
+  const textWrap = document.createElement('div');
+  textWrap.className = 'issue-text';
+  const strong = document.createElement('strong');
+  strong.textContent = title;
+  textWrap.appendChild(strong);
+  if (detail) {
+    const span = document.createElement('span');
+    span.textContent = detail;
+    textWrap.appendChild(span);
+  }
+
+  li.append(svg, textWrap);
+  return li;
+}
+
+function renderReviewState() {
+  if (!rawInputText) return;
+  try {
+    setGlobalError('');
+    const opts = readOptions();
+    const res = cleanCSV(rawInputText, opts);
+    const s = res.stats;
+
+    el('reviewFileMeta').textContent = `${currentFileTitle} · ${plural(s.inputRows, 'row')} → ${plural(s.outputRows, 'clean row')} (${plural(s.outputCols, 'column')}) · ${formatDelimiterLabel(s.detectedDelimiter)}`;
+
+    if (res.warnings.length > 0) {
+      reviewWarningsBox.hidden = false;
+      reviewWarningsBox.textContent = res.warnings.join(' ');
+    } else {
+      reviewWarningsBox.hidden = true;
+      reviewWarningsBox.textContent = '';
+    }
+
+    issuesList.textContent = '';
+    const items = [];
+
+    if (s.hadBom) {
+      items.push({
+        title: 'Hidden encoding marker (BOM) at start of file',
+        detail: 'Will be removed before parsing so the first column name stays clean.',
+      });
+    }
+    if (s.emptyRowsRemoved > 0 || s.emptyColsRemoved > 0) {
+      const parts = [];
+      if (s.emptyRowsRemoved > 0) parts.push(plural(s.emptyRowsRemoved, 'blank row'));
+      if (s.emptyColsRemoved > 0) parts.push(plural(s.emptyColsRemoved, 'blank column'));
+      items.push({
+        title: `${parts.join(' and ')} found`,
+        detail: 'Completely empty rows and columns will be removed.',
+      });
+    }
+    if (s.duplicateRowsRemoved > 0) {
+      items.push({
+        title: `${plural(s.duplicateRowsRemoved, 'duplicate row')} detected`,
+        detail: 'Repeated rows will be dropped, keeping the first occurrence.',
+      });
+    }
+    if (s.newlinesFlattened > 0) {
+      items.push({
+        title: `${plural(s.newlinesFlattened, 'cell')} with line breaks inside`,
+        detail: 'Line breaks will be flattened so records stay on a single row.',
+      });
+    }
+    if (s.cellsTrimmed > 0) {
+      items.push({
+        title: `${plural(s.cellsTrimmed, 'cell')} with extra spacing`,
+        detail: 'Leading, trailing, and repeated spaces will be tidied.',
+      });
+    }
+    if (s.headersRenamed > 0) {
+      items.push({
+        title: `${plural(s.headersRenamed, 'column header')} will be standardized`,
+        detail: 'Tidies spacing and resolves any blank or duplicate column names.',
+      });
+    }
+    if (s.formulasGuarded > 0) {
+      const verb = s.formulasGuarded === 1 ? 'starts' : 'start';
+      items.push({
+        title: `${plural(s.formulasGuarded, 'cell')} ${verb} with =, +, -, or @`,
+        detail: 'Will be prefixed safely so Excel does not evaluate text or phone numbers as formulas.',
+        tone: 'warn',
+      });
+    }
+    if (s.datesNormalized > 0) {
+      items.push({
+        title: `${plural(s.datesNormalized, 'unambiguous date')} can be standardized`,
+        detail: 'Converted to YYYY-MM-DD while leaving ambiguous dates untouched.',
+      });
+    }
+    if (s.numbersCleaned > 0) {
+      items.push({
+        title: `${plural(s.numbersCleaned, 'currency value')} can be simplified`,
+        detail: 'Currency symbols and thousand commas removed for numeric use.',
+      });
+    }
+
+    if (items.length === 0) {
+      el('reviewFindingsLead').textContent = 'No major issues detected — your file already looks clean.';
+      issuesList.appendChild(
+        createIssueRow(
+          'Ready to export as-is or apply formatting preferences',
+          'Use the rules on the right if you want to standardize column names, dates, or currency.',
+          'clean'
+        )
+      );
+    } else {
+      el('reviewFindingsLead').textContent = `${plural(items.length, 'item')} ready to clean across ${plural(s.inputRows, 'row')}. Nothing has been modified yet.`;
+      for (const item of items) {
+        issuesList.appendChild(createIssueRow(item.title, item.detail, item.tone || 'normal'));
+      }
+    }
+
+    setUIState('review');
+  } catch (err) {
+    setGlobalError('Could not inspect this file. Check the separator or verify it is a plain UTF-8 CSV/TSV.');
+    const code = err instanceof TypeError ? 'parse_error' : 'clean_error';
+    trackEvent('clean_failed', { error_code: code });
+  }
 }
 
 function runClean(emitEvent = false) {
   if (!rawInputText) return;
   try {
+    setGlobalError('');
+    exportFeedback.hidden = true;
+    exportFeedback.textContent = '';
+
     const opts = readOptions();
     const result = cleanCSV(rawInputText, opts);
     lastOutputCsv = result.outputCsv;
 
     const s = result.stats;
-    el('statRows').textContent = `${s.inputRows} → ${s.outputRows}`;
-    el('statEmpty').textContent = `${s.emptyRowsRemoved}r · ${s.emptyColsRemoved}c`;
-    el('statDupes').textContent = String(s.duplicateRowsRemoved);
-    el('statTrimmed').textContent = String(s.cellsTrimmed);
-    el('statGuarded').textContent = String(s.formulasGuarded);
+    el('statRows').textContent = `${s.inputRows.toLocaleString()} → ${s.outputRows.toLocaleString()}`;
+    el('statEmpty').textContent = `${plural(s.emptyRowsRemoved, 'row')} · ${plural(s.emptyColsRemoved, 'col')}`;
+    el('statDupes').textContent = String(s.duplicateRowsRemoved.toLocaleString());
+    el('statFixed').textContent = `${plural(s.cellsTrimmed, 'cell')} · ${s.formulasGuarded.toLocaleString()} guarded`;
 
-    const delimLabel = s.detectedDelimiter === '\t' ? 'Tab' : s.detectedDelimiter;
-    runTiming.textContent = `Delimiter: ${delimLabel}${s.hadBom ? ' · BOM stripped' : ''} · ${s.durationMs}ms`;
+    const summaryBits = [`${plural(s.inputRows, 'row')} cleaned to ${plural(s.outputRows, 'row')} (${plural(s.outputCols, 'column')})`];
+    if (s.emptyRowsRemoved + s.emptyColsRemoved > 0) {
+      summaryBits.push(`${s.emptyRowsRemoved + s.emptyColsRemoved} blanks removed`);
+    }
+    if (s.duplicateRowsRemoved > 0) {
+      summaryBits.push(`${plural(s.duplicateRowsRemoved, 'duplicate')} dropped`);
+    }
+    if (s.formulasGuarded > 0) {
+      summaryBits.push(`${plural(s.formulasGuarded, 'cell')} protected for Excel`);
+    }
+    el('completedLead').textContent = summaryBits.join(' · ');
+
+    runTiming.textContent = `${formatDelimiterLabel(s.detectedDelimiter)}${s.hadBom ? ' · BOM stripped' : ''} · ${s.durationMs}ms`;
 
     if (result.warnings.length > 0) {
       warningsBox.hidden = false;
@@ -208,24 +451,28 @@ function runClean(emitEvent = false) {
     }
 
     if (activeView === 'cleaned') {
-      renderTable(result.headers, result.rows);
+      renderTableInto(previewContainer, result.headers, result.rows);
       previewSummary.textContent =
         result.rows.length > PREVIEW_ROW_LIMIT
-          ? `Showing first ${PREVIEW_ROW_LIMIT} of ${result.rows.length.toLocaleString()} cleaned rows. Export includes all rows.`
-          : `Showing all ${result.rows.length.toLocaleString()} cleaned rows (${result.headers.length} columns).`;
+          ? `Showing first ${PREVIEW_ROW_LIMIT} of ${result.rows.length.toLocaleString()} cleaned rows. Download includes all rows.`
+          : `Showing all ${result.rows.length.toLocaleString()} cleaned rows (${plural(result.headers.length, 'column')}).`;
     } else {
       const rawParsed = parseCSV(rawInputText, opts.delimiter);
-      const rHeaders = opts.hasHeader && rawParsed.rows.length > 0 ? rawParsed.rows[0] : Array.from({ length: rawParsed.rows[0]?.length || 0 }, (_, i) => `col_${i + 1}`);
+      const rHeaders =
+        opts.hasHeader && rawParsed.rows.length > 0
+          ? rawParsed.rows[0]
+          : Array.from({ length: rawParsed.rows[0]?.length || 0 }, (_, i) => `Column ${i + 1}`);
       const rData = opts.hasHeader ? rawParsed.rows.slice(1) : rawParsed.rows;
-      renderTable(rHeaders, rData);
+      renderTableInto(previewContainer, rHeaders, rData);
       previewSummary.textContent =
         rData.length > PREVIEW_ROW_LIMIT
-          ? `Showing first ${PREVIEW_ROW_LIMIT} of ${rData.length.toLocaleString()} raw rows.`
-          : `Showing all ${rData.length.toLocaleString()} raw rows.`;
+          ? `Showing first ${PREVIEW_ROW_LIMIT} of ${rData.length.toLocaleString()} original rows.`
+          : `Showing all ${rData.length.toLocaleString()} original rows.`;
     }
 
     downloadCsvBtn.disabled = result.outputCsv.length === 0;
     copyCsvBtn.disabled = result.outputCsv.length === 0;
+    setUIState('completed');
 
     if (emitEvent) {
       trackEvent('clean_executed', { row_bucket: getRowBucket(s.inputRows) });
@@ -234,8 +481,7 @@ function runClean(emitEvent = false) {
     lastOutputCsv = '';
     downloadCsvBtn.disabled = true;
     copyCsvBtn.disabled = true;
-    warningsBox.hidden = false;
-    warningsBox.textContent = 'Could not clean this file. Check the delimiter or verify it is a plain UTF-8 CSV/TSV.';
+    setGlobalError('Could not clean this file. Check the separator or verify it is a plain UTF-8 CSV/TSV.');
     const code = err instanceof TypeError ? 'parse_error' : 'clean_error';
     trackEvent('clean_failed', { error_code: code });
   }
@@ -244,18 +490,18 @@ function runClean(emitEvent = false) {
 function loadSample() {
   rawInputText = SAMPLE_CSV;
   sourceKind = 'sample';
-  loadedFileLabel.textContent = 'Loaded built-in sample (12 messy lead rows with BOM, dupes, newlines, formula).';
+  currentFileTitle = 'Sample messy leads (.csv)';
+  currentFileSizeLabel = 'Built-in example';
   activeView = 'cleaned';
   updateTabs();
   trackEvent('sample_loaded', { row_bucket: '1-100' });
-  runClean(true);
+  renderUploadedState();
 }
 
 function handleFile(file) {
   if (!file) return;
   if (file.size > 25 * 1024 * 1024) {
-    warningsBox.hidden = false;
-    warningsBox.textContent = 'File is larger than 25 MB. Split it into smaller chunks to keep browser memory responsive.';
+    setGlobalError('File is larger than 25 MB. Split it into smaller chunks to keep browser memory responsive.');
     trackEvent('clean_failed', { error_code: 'file_too_large' });
     return;
   }
@@ -263,15 +509,15 @@ function handleFile(file) {
   reader.onload = () => {
     rawInputText = String(reader.result || '');
     sourceKind = 'upload';
-    loadedFileLabel.textContent = `Loaded local file (${(file.size / 1024).toFixed(1)} KB) — processed locally in your browser.`;
+    currentFileTitle = 'Local CSV file';
+    currentFileSizeLabel = `${(file.size / 1024).toFixed(1)} KB`;
     activeView = 'cleaned';
     updateTabs();
     trackEvent('file_loaded_local', { row_bucket: 'unknown' });
-    runClean(true);
+    renderUploadedState();
   };
   reader.onerror = () => {
-    warningsBox.hidden = false;
-    warningsBox.textContent = 'Could not read that file in the browser. Please verify it is a plain text CSV/TSV file.';
+    setGlobalError('Could not read that file in the browser. Please verify it is a plain text CSV/TSV file.');
     trackEvent('clean_failed', { error_code: 'file_read_error' });
   };
   reader.readAsText(file, 'utf-8');
@@ -286,9 +532,20 @@ function updateTabs() {
   rBtn.setAttribute('aria-selected', String(activeView === 'raw'));
 }
 
-// Event bindings
+// Navigation & Upload bindings
+document.querySelectorAll('[data-upload-trigger]').forEach((btn) => {
+  btn.addEventListener('click', () => fileInput.click());
+});
 el('loadSampleBtn').addEventListener('click', loadSample);
-el('emptySampleBtn').addEventListener('click', loadSample);
+el('inspectBtn').addEventListener('click', renderReviewState);
+el('backToUploadedBtn').addEventListener('click', renderUploadedState);
+el('runCleanBtn').addEventListener('click', () => {
+  activeView = 'cleaned';
+  updateTabs();
+  runClean(true);
+});
+el('adjustRulesBtn').addEventListener('click', renderReviewState);
+
 fileInput.addEventListener('change', (e) => {
   handleFile(e.target.files?.[0]);
   fileInput.value = '';
@@ -310,17 +567,41 @@ dropzone.addEventListener('drop', (e) => {
   handleFile(e.dataTransfer?.files?.[0]);
 });
 
+// Sync quick delimiter in Uploaded state with Advanced delimiterSelect
+quickDelimiterSelect.addEventListener('change', () => {
+  delimiterSelect.value = quickDelimiterSelect.value;
+  renderUploadedState();
+});
+
+delimiterSelect.addEventListener('change', () => {
+  quickDelimiterSelect.value = delimiterSelect.value;
+});
+
 const controlIds = [
   'delimiterSelect', 'headerModeSelect', 'optHasHeader', 'optTrim', 'optNewlines',
   'optEmptyRows', 'optEmptyCols', 'optDedupHeaders', 'optDedupRows', 'optDedupCI',
   'optNormalizeDates', 'optCleanCurrency', 'optFormulaGuard', 'optExportBom',
 ];
 for (const cid of controlIds) {
-  el(cid).addEventListener('change', () => runClean(false));
+  el(cid).addEventListener('change', () => {
+    if (uiState === 'review') {
+      renderReviewState();
+    } else if (uiState === 'completed') {
+      runClean(false);
+    }
+  });
 }
 
-el('tabCleaned').addEventListener('click', () => { activeView = 'cleaned'; updateTabs(); runClean(false); });
-el('tabRaw').addEventListener('click', () => { activeView = 'raw'; updateTabs(); runClean(false); });
+el('tabCleaned').addEventListener('click', () => {
+  activeView = 'cleaned';
+  updateTabs();
+  runClean(false);
+});
+el('tabRaw').addEventListener('click', () => {
+  activeView = 'raw';
+  updateTabs();
+  runClean(false);
+});
 
 function maybeShowSurveyOnce() {
   if (surveyShownThisSession) return;
@@ -352,11 +633,12 @@ downloadCsvBtn.addEventListener('click', () => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    exportFeedback.hidden = false;
+    exportFeedback.textContent = 'Downloaded cleaned-export.csv — ready to open in Excel or Google Sheets.';
     trackEvent('csv_downloaded');
     setTimeout(maybeShowSurveyOnce, 650);
   } catch {
-    warningsBox.hidden = false;
-    warningsBox.textContent = 'Export failed in this browser. Try Copy CSV instead.';
+    setGlobalError('Export failed in this browser. Try Copy CSV instead.');
     trackEvent('export_failed', { error_code: 'export_blob_error' });
   }
 });
@@ -367,12 +649,13 @@ copyCsvBtn.addEventListener('click', async () => {
     await navigator.clipboard.writeText(lastOutputCsv);
     const prev = copyCsvBtn.textContent;
     copyCsvBtn.textContent = 'Copied';
-    setTimeout(() => { copyCsvBtn.textContent = prev; }, 1400);
+    setTimeout(() => {
+      copyCsvBtn.textContent = prev;
+    }, 1400);
     trackEvent('csv_copied');
     setTimeout(maybeShowSurveyOnce, 650);
   } catch {
-    warningsBox.hidden = false;
-    warningsBox.textContent = 'Clipboard permission denied. Use Download clean CSV instead.';
+    setGlobalError('Clipboard permission denied. Use Download clean CSV instead.');
     trackEvent('export_failed', { error_code: 'clipboard_denied' });
   }
 });
@@ -437,3 +720,5 @@ document.addEventListener('keydown', (e) => {
     closeSurveyModal();
   }
 });
+
+setUIState('empty');

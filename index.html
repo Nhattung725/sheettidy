@@ -3,261 +3,371 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SheetTidy — Private Client-Side CSV Cleaner</title>
+    <title>SheetTidy — Calm, Private CSV Cleaner</title>
     <meta
       name="description"
-      content="Clean messy CSV files in one click inside your browser. Strip BOMs, remove empty rows and duplicates, fix headers, guard spreadsheet formulas, and export clean UTF-8 CSV. File contents never leave your browser."
+      content="Clean messy CSV files in seconds inside your browser. Remove blank rows and duplicates, fix column headers, protect Excel imports, and export clean UTF-8 CSV without uploading your data."
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#top" class="brand">SheetTidy</a>
+        <a href="#top" class="brand">
+          <svg class="brand-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="2.5" y="3" width="15" height="14" rx="3" stroke="currentColor" stroke-width="1.6" />
+            <path d="M2.5 8H17.5M8 8V17" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          <span>SheetTidy</span>
+        </a>
         <nav class="topnav" aria-label="Primary navigation">
-          <a href="#cleaner">Cleaner</a>
+          <a href="#workspace">Cleaner</a>
           <a href="#privacy">Privacy</a>
-          <a href="#roadmap">Pro Roadmap</a>
         </nav>
       </div>
     </header>
 
     <main id="top" class="container">
-      <section class="hero">
-        <div>
-          <h1>Clean messy CSV exports in one click.</h1>
-          <p class="hero-lead">
-            Strip hidden BOM characters, flatten stray newlines, drop empty rows and columns,
-            deduplicate records, standardize headers, and export an Excel-safe UTF-8 CSV right in
-            your browser.
-          </p>
-          <div class="hero-meta">
-            <span>Free beta</span>
-            <span class="sep" aria-hidden="true">·</span>
-            <span>No account required</span>
-            <span class="sep" aria-hidden="true">·</span>
-            <span>Processes 50,000+ rows locally</span>
-          </div>
-        </div>
-
-        <div class="dropzone" id="dropzone" role="region" aria-label="CSV file upload">
-          <div>
-            <p class="dropzone-title">Drop a messy .csv, .tsv, or .txt file here</p>
-            <p class="dropzone-sub" id="loadedFileLabel">No file loaded yet — try the realistic messy sample.</p>
-          </div>
-          <div class="dropzone-actions">
-            <label for="fileInput" class="btn btn-dark">Upload CSV</label>
-            <input type="file" id="fileInput" accept=".csv,.tsv,.txt,text/csv,text/plain" class="sr-only" />
-            <button type="button" class="btn btn-secondary" id="loadSampleBtn">
-              Load messy sample
-            </button>
-          </div>
-          <p class="privacy-line">File contents never leave your browser.</p>
-        </div>
+      <section class="page-intro">
+        <h1>Clean messy CSV files without the guesswork.</h1>
+        <p class="page-lead">
+          Fix blank rows, stray line breaks, duplicates, and Excel formatting quirks—all inside your browser.
+        </p>
+        <ol class="step-trail" id="stepTrail" aria-label="Cleaning steps">
+          <li class="step-item active" data-step="empty">1. Upload</li>
+          <li class="step-sep" aria-hidden="true">·</li>
+          <li class="step-item" data-step="uploaded">2. Inspect</li>
+          <li class="step-sep" aria-hidden="true">·</li>
+          <li class="step-item" data-step="review">3. Review</li>
+          <li class="step-sep" aria-hidden="true">·</li>
+          <li class="step-item" data-step="completed">4. Download</li>
+        </ol>
       </section>
 
-      <section id="cleaner" class="workspace" aria-label="CSV cleaning workspace">
-        <aside class="panel controls-panel">
-          <h2>Cleaning rules</h2>
+      <div id="globalAlert" class="notice notice-error" role="alert" hidden></div>
 
-          <div class="control-group">
-            <label class="field-label" for="delimiterSelect">Input delimiter</label>
-            <select id="delimiterSelect">
-              <option value="auto">Auto-detect (, ; Tab |)</option>
-              <option value=",">Comma (,)</option>
-              <option value=";">Semicolon (;)</option>
-              <option value="&#9;">Tab (\t)</option>
-              <option value="|">Pipe (|)</option>
-            </select>
+      <section id="workspace" class="workspace-shell" aria-label="CSV cleaning workspace">
+        <input type="file" id="fileInput" accept=".csv,.tsv,.txt,text/csv,text/plain" class="sr-only" aria-label="Upload CSV file" />
+
+        <!-- STATE 1: EMPTY -->
+        <div id="stateEmpty" class="state-view">
+          <div class="surface dropzone" id="dropzone" role="region" aria-label="CSV file upload">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+            <div class="dropzone-copy">
+              <h2>Drop a CSV, TSV, or TXT file here</h2>
+              <p>Supports files exported from Excel, Google Sheets, CRMs, or stores (up to 25 MB).</p>
+            </div>
+            <div class="dropzone-actions">
+              <button type="button" class="btn btn-primary" data-upload-trigger>Choose CSV file</button>
+              <button type="button" class="btn btn-secondary" id="loadSampleBtn">
+                Try with sample file
+              </button>
+            </div>
+            <p class="dropzone-note">Everything runs locally on your device — no file content is uploaded.</p>
           </div>
 
-          <div class="control-group">
-            <label class="field-label" for="headerModeSelect">Header style</label>
-            <select id="headerModeSelect">
-              <option value="snake_case">snake_case (recommended)</option>
-              <option value="title">Title Case</option>
-              <option value="keep">Keep original names</option>
-            </select>
+          <div class="quiet-guide">
+            <div class="guide-item">
+              <h3>Removes clutter</h3>
+              <p>Clears blank rows, empty columns, stray spaces, and multi-line notes that split records.</p>
+            </div>
+            <div class="guide-item">
+              <h3>Tidies columns &amp; rows</h3>
+              <p>Standardizes messy column names and drops duplicate rows safely.</p>
+            </div>
+            <div class="guide-item">
+              <h3>Opens cleanly in Excel</h3>
+              <p>Preserves accents and protects cells starting with =, +, -, or @ from running as formulas.</p>
+            </div>
           </div>
+        </div>
 
-          <div class="control-group">
-            <label class="check-row">
-              <input type="checkbox" id="optHasHeader" checked />
-              <span>First row is header</span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optTrim" checked />
-              <span>Trim whitespace &amp; extra spaces</span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optNewlines" checked />
-              <span>Flatten line breaks inside cells</span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optEmptyRows" checked />
-              <span>Remove empty rows</span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optEmptyCols" checked />
-              <span>Remove empty columns</span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optDedupHeaders" checked />
-              <span>Rename duplicate headers</span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optDedupRows" checked />
-              <span>Remove exact duplicate rows</span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optDedupCI" />
-              <span>Case-insensitive deduplication</span>
-            </label>
-          </div>
-
-          <div class="control-group">
-            <label class="check-row">
-              <input type="checkbox" id="optNormalizeDates" />
-              <span>
-                Standardize unambiguous dates
-                <small>Converts YYYY/MM/DD or day &gt; 12 to ISO YYYY-MM-DD</small>
-              </span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optCleanCurrency" />
-              <span>
-                Strip currency symbols &amp; commas
-                <small>Turns "$1,250.50" into 1250.50</small>
-              </span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optFormulaGuard" checked />
-              <span>
-                Formula-injection guard
-                <small>Neutralizes leading =, +, -, @ for safe Excel opening</small>
-              </span>
-            </label>
-            <label class="check-row">
-              <input type="checkbox" id="optExportBom" checked />
-              <span>
-                Include UTF-8 BOM on export
-                <small>Helps Excel display accents &amp; Unicode properly</small>
-              </span>
-            </label>
-          </div>
-        </aside>
-
-        <div class="results-stack">
-          <div class="metrics-bar" aria-live="polite">
-            <div class="metric-cell">
-              <span class="metric-label">Input → Output rows</span>
-              <span class="metric-value" id="statRows">—</span>
+        <!-- STATE 2: UPLOADED -->
+        <div id="stateUploaded" class="state-view" hidden>
+          <div class="surface state-header">
+            <div class="state-header-copy">
+              <p class="state-kicker">File loaded on your device</p>
+              <h2 id="uploadedFileName">Sample file</h2>
+              <p class="state-meta" id="uploadedFileMeta">—</p>
             </div>
-            <div class="metric-cell">
-              <span class="metric-label">Empty removed</span>
-              <span class="metric-value" id="statEmpty">—</span>
-            </div>
-            <div class="metric-cell">
-              <span class="metric-label">Duplicates dropped</span>
-              <span class="metric-value" id="statDupes">—</span>
-            </div>
-            <div class="metric-cell">
-              <span class="metric-label">Cells cleaned</span>
-              <span class="metric-value" id="statTrimmed">—</span>
-            </div>
-            <div class="metric-cell">
-              <span class="metric-label">Formulas guarded</span>
-              <span class="metric-value" id="statGuarded">—</span>
+            <div class="state-header-actions">
+              <button type="button" class="btn btn-secondary" data-upload-trigger>Choose another file</button>
+              <button type="button" class="btn btn-primary" id="inspectBtn">Inspect for issues</button>
             </div>
           </div>
 
-          <div id="warningsBox" class="warning-box" hidden></div>
+          <div class="surface table-card">
+            <div class="toolbar">
+              <div class="toolbar-copy">
+                <h3>Raw file preview</h3>
+                <p id="uploadedPreviewHint">Nothing has been changed yet. Look over your data, then click Inspect for issues.</p>
+              </div>
+              <div class="inline-field">
+                <label for="quickDelimiterSelect">Separator</label>
+                <select id="quickDelimiterSelect">
+                  <option value="auto">Auto-detect</option>
+                  <option value=",">Comma (,)</option>
+                  <option value=";">Semicolon (;)</option>
+                  <option value="&#9;">Tab (\t)</option>
+                  <option value="|">Pipe (|)</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-wrap" id="uploadedPreviewContainer"></div>
+            <div class="table-foot">
+              <span id="uploadedPreviewSummary">—</span>
+            </div>
+          </div>
+        </div>
 
-          <div class="panel">
+        <!-- STATE 3: REVIEW -->
+        <div id="stateReview" class="state-view" hidden>
+          <div class="surface state-header">
+            <div class="state-header-copy">
+              <p class="state-kicker">Ready to clean</p>
+              <h2>Review what SheetTidy found</h2>
+              <p class="state-meta" id="reviewFileMeta">—</p>
+            </div>
+            <div class="state-header-actions">
+              <button type="button" class="btn btn-secondary" id="backToUploadedBtn">View raw file</button>
+              <button type="button" class="btn btn-secondary" data-upload-trigger>New file</button>
+              <button type="button" class="btn btn-primary" id="runCleanBtn">Clean file</button>
+            </div>
+          </div>
+
+          <div id="reviewWarningsBox" class="notice notice-warning" hidden></div>
+
+          <div class="review-grid">
+            <div class="surface panel-card">
+              <h3>What SheetTidy found</h3>
+              <p class="panel-sub" id="reviewFindingsLead">Inspecting your rows and columns...</p>
+              <ul class="issues-list" id="issuesList"></ul>
+            </div>
+
+            <div class="surface panel-card">
+              <h3>What Clean file will do</h3>
+              <p class="panel-sub">Adjust any rule below before applying changes.</p>
+
+              <div class="control-group">
+                <label class="field-label" for="headerModeSelect">Column name style</label>
+                <select id="headerModeSelect">
+                  <option value="snake_case">Lowercase with underscores (e.g. full_name)</option>
+                  <option value="title">Readable Title Case (e.g. Full Name)</option>
+                  <option value="keep">Keep original column names</option>
+                </select>
+              </div>
+
+              <div class="control-group">
+                <label class="check-row">
+                  <input type="checkbox" id="optTrim" checked />
+                  <span>
+                    Remove extra spaces
+                    <small>Trims stray spaces at the start, end, or middle of cells</small>
+                  </span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optNewlines" checked />
+                  <span>
+                    Keep multi-line notes on one line
+                    <small>Prevents long notes from breaking into extra spreadsheet rows</small>
+                  </span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optEmptyRows" checked />
+                  <span>Remove completely blank rows</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optEmptyCols" checked />
+                  <span>Remove completely blank columns</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optDedupRows" checked />
+                  <span>Remove exact duplicate rows</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optDedupCI" />
+                  <span>Ignore upper/lowercase when matching duplicates</span>
+                </label>
+              </div>
+
+              <details class="advanced-box">
+                <summary>
+                  <svg class="chev-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Advanced options</span>
+                </summary>
+                <div class="advanced-body">
+                  <div class="control-group">
+                    <label class="field-label" for="delimiterSelect">Column separator (delimiter)</label>
+                    <select id="delimiterSelect">
+                      <option value="auto">Auto-detect (, ; Tab |)</option>
+                      <option value=",">Comma (,)</option>
+                      <option value=";">Semicolon (;)</option>
+                      <option value="&#9;">Tab (\t)</option>
+                      <option value="|">Pipe (|)</option>
+                    </select>
+                  </div>
+
+                  <div class="control-group">
+                    <label class="check-row">
+                      <input type="checkbox" id="optHasHeader" checked />
+                      <span>First row contains column headers</span>
+                    </label>
+                    <label class="check-row">
+                      <input type="checkbox" id="optDedupHeaders" checked />
+                      <span>Rename duplicate column names (e.g. email_2)</span>
+                    </label>
+                    <label class="check-row">
+                      <input type="checkbox" id="optNormalizeDates" />
+                      <span>
+                        Standardize clear dates to YYYY-MM-DD
+                        <small>Leaves ambiguous dates like 03/04/2026 unchanged</small>
+                      </span>
+                    </label>
+                    <label class="check-row">
+                      <input type="checkbox" id="optCleanCurrency" />
+                      <span>
+                        Strip currency symbols &amp; commas
+                        <small>Turns "$1,250.50" into 1250.50 for calculations</small>
+                      </span>
+                    </label>
+                    <label class="check-row">
+                      <input type="checkbox" id="optFormulaGuard" checked />
+                      <span>
+                        Protect cells starting with =, +, -, @
+                        <small>Prevents Excel from running text or phone numbers as formulas</small>
+                      </span>
+                    </label>
+                    <label class="check-row">
+                      <input type="checkbox" id="optExportBom" checked />
+                      <span>
+                        Include UTF-8 BOM for Excel
+                        <small>Keeps accented characters and Unicode readable when opened</small>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <!-- STATE 4: COMPLETED -->
+        <div id="stateCompleted" class="state-view" hidden>
+          <div class="surface banner-success">
+            <div class="banner-copy">
+              <div class="banner-title-row">
+                <svg class="check-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.6" />
+                  <path d="M6.8 10.2 9 12.4l4.4-4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <h2>Cleaning complete — ready to download</h2>
+              </div>
+              <p id="completedLead">—</p>
+            </div>
+            <div class="banner-actions">
+              <button type="button" class="btn btn-secondary" id="copyCsvBtn" disabled>Copy CSV</button>
+              <button type="button" class="btn btn-primary" id="downloadCsvBtn" disabled>Download clean CSV</button>
+            </div>
+          </div>
+
+          <div id="warningsBox" class="notice notice-warning" hidden></div>
+          <div id="exportFeedback" class="notice notice-info" aria-live="polite" hidden></div>
+
+          <div class="summary-strip" aria-live="polite">
+            <div class="summary-cell">
+              <span class="summary-label">Rows (before → after)</span>
+              <span class="summary-value" id="statRows">—</span>
+            </div>
+            <div class="summary-cell">
+              <span class="summary-label">Blanks removed</span>
+              <span class="summary-value" id="statEmpty">—</span>
+            </div>
+            <div class="summary-cell">
+              <span class="summary-label">Duplicates dropped</span>
+              <span class="summary-value" id="statDupes">—</span>
+            </div>
+            <div class="summary-cell">
+              <span class="summary-label">Cells &amp; formulas fixed</span>
+              <span class="summary-value" id="statFixed">—</span>
+            </div>
+          </div>
+
+          <div class="surface table-card">
             <div class="toolbar">
               <div class="view-tabs" role="tablist" aria-label="Preview mode">
                 <button type="button" class="tab-btn active" id="tabCleaned" role="tab" aria-selected="true">
-                  Cleaned preview
+                  Cleaned result
                 </button>
                 <button type="button" class="tab-btn" id="tabRaw" role="tab" aria-selected="false">
-                  Raw input
+                  Original file
                 </button>
               </div>
               <div class="toolbar-actions">
-                <button type="button" class="btn btn-secondary" id="copyCsvBtn" disabled>
-                  Copy CSV
-                </button>
-                <button type="button" class="btn btn-primary" id="downloadCsvBtn" disabled>
-                  Download clean CSV
-                </button>
+                <button type="button" class="btn btn-quiet" id="adjustRulesBtn">Adjust rules</button>
+                <button type="button" class="btn btn-quiet" data-upload-trigger>Clean another file</button>
               </div>
             </div>
 
-            <div class="table-wrap" id="previewContainer">
-              <div class="empty-state">
-                <h3>Ready when you are</h3>
-                <p>Upload any messy CSV export or load our sample file to preview instant cleanup.</p>
-                <button type="button" class="btn btn-dark" id="emptySampleBtn">
-                  Load messy sample
-                </button>
-              </div>
-            </div>
+            <div class="table-wrap" id="previewContainer"></div>
 
-            <div class="preview-foot">
-              <span id="previewSummary">Preview displays up to 50 rows; export includes 100% of cleaned rows.</span>
+            <div class="table-foot">
+              <span id="previewSummary">Preview shows up to 50 rows; downloaded file includes 100% of cleaned rows.</span>
               <span id="runTiming"></span>
             </div>
           </div>
         </div>
       </section>
-
-      <section id="privacy" class="section">
-        <h2>Privacy &amp; honest measurement</h2>
-        <p class="section-lead">
-          Your CSV files stay in your browser. SheetTidy only sends anonymous usage events and
-          optional survey responses to improve the product. No file contents or personal identifiers
-          are intentionally collected.
-        </p>
-        <div class="two-col">
-          <div>
-            <h3>What stays local</h3>
-            <ul class="feature-list">
-              <li>Your uploaded CSV/TSV file contents and filenames</li>
-              <li>Every column name, cell value, and exported output file</li>
-              <li>All transformation logic (open to inspect via browser DevTools)</li>
-            </ul>
-          </div>
-          <div>
-            <h3>What limited events &amp; storage rules apply</h3>
-            <ul class="feature-list">
-              <li>Usage counts &amp; short allowlisted error codes (e.g. <code>clean_failed</code>, <code>export_failed</code>) — never file contents</li>
-              <li>Optional adaptive survey answers (zero emails or personal identifiers collected in this beta)</li>
-              <li>A random per-tab <code>session_id</code> lives in tab RAM only (rotates on new tab/reload, never stored in cookies or localStorage) to group funnel steps within one tab; <code>unique_sessions</code> counts tabs/sessions, not unique users</li>
-              <li>The Node server does not log raw IPs or write <code>ip_hash</code>/User-Agent to JSONL; logs are retained for up to 90 days</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section id="roadmap" class="section">
-        <h2>Planned Pro features (in development)</h2>
-        <p class="section-lead">
-          The single-file browser cleaner is free. We are gauging real usage and optional in-app
-          feedback before building batch and automation workflows (no account or email signup required).
-        </p>
-        <ul class="feature-list">
-          <li>Batch multi-file cleaning with one shared preset</li>
-          <li>Saved cleanup recipes you can re-run every week in one click</li>
-          <li>Fuzzy duplicate matching for customer names, emails, and SKUs</li>
-          <li>Google Sheets one-click export &amp; custom column regex rules</li>
-        </ul>
-      </section>
     </main>
 
-    <footer class="footer">
-      <div class="container footer-inner">
-        <span>SheetTidy · Free Beta (AI/team-built micro-utility)</span>
-        <span>File contents never leave your browser</span>
+    <footer id="privacy" class="footer">
+      <div class="container">
+        <div class="footer-privacy">
+          <p class="footer-privacy-title">Privacy &amp; how SheetTidy works</p>
+          <p class="footer-privacy-copy">
+            Your CSV files stay in your browser. SheetTidy never uploads file contents, filenames, column names, or cell
+            values. To help improve the free beta, it only sends limited anonymous usage counts and optional survey
+            responses — with no emails, personal identifiers, cookies, or localStorage tracking.
+          </p>
+          <details class="privacy-details">
+            <summary>Technical measurement &amp; beta details</summary>
+            <ul class="privacy-list">
+              <li>
+                Usage counts &amp; short allowlisted error codes (e.g. <code>clean_failed</code>, <code>export_failed</code>)
+                are sent best-effort only when a backend endpoint is configured — never file contents.
+              </li>
+              <li>
+                A random per-tab <code>session_id</code> lives in tab RAM only (rotates on new tab or reload, never saved
+                to cookies or localStorage) to group steps within one tab (<code>unique_sessions</code> counts tabs, not
+                unique users).
+              </li>
+              <li>
+                The optional Node server does not log raw IPs or write <code>ip_hash</code>/User-Agent to JSONL; logs are
+                retained for up to 90 days.
+              </li>
+              <li>
+                Future ideas under consideration based on real usage: multi-file batch presets, saved recipes, fuzzy
+                duplicate matching, and Google Sheets export (no account or email waitlist in this beta).
+              </li>
+            </ul>
+          </details>
+        </div>
+
+        <div class="footer-bottom">
+          <span>SheetTidy · Free Beta (AI/team-built micro-utility)</span>
+          <span>File contents never leave your browser</span>
+        </div>
       </div>
     </footer>
 
@@ -265,9 +375,7 @@
     <div class="modal-backdrop" id="surveyModal" hidden>
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="surveyModalTitle">
         <div class="modal-head">
-          <div>
-            <h2 id="surveyModalTitle">Quick optional feedback</h2>
-          </div>
+          <h2 id="surveyModalTitle">Quick optional feedback</h2>
           <button type="button" class="close-btn" id="closeSurveyBtn" aria-label="Skip survey">×</button>
         </div>
 
@@ -326,7 +434,7 @@
             <button type="button" class="btn btn-secondary" id="skipSurveyBtn">Skip</button>
             <button type="submit" class="btn btn-primary" id="submitSurveyBtn" hidden>Send feedback</button>
           </div>
-          <p class="modal-note modal-note-tight">
+          <p class="modal-note">
             No CSV contents or personal identifiers are sent with survey responses (retained up to 90 days).
           </p>
           <div class="form-status" id="surveyStatus" aria-live="polite"></div>
