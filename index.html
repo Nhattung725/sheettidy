@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SheetTidy — Private Client-Side CSV Cleaner</title>
+    <meta
+      name="description"
+      content="Clean messy CSV files in one click inside your browser. Strip BOMs, remove empty rows and duplicates, fix headers, guard spreadsheet formulas, and export clean UTF-8 CSV. File contents never leave your browser."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand">SheetTidy</a>
+        <nav class="topnav" aria-label="Primary navigation">
+          <a href="#cleaner">Cleaner</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#roadmap">Pro Roadmap</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top" class="container">
+      <section class="hero">
+        <div>
+          <h1>Clean messy CSV exports in one click.</h1>
+          <p class="hero-lead">
+            Strip hidden BOM characters, flatten stray newlines, drop empty rows and columns,
+            deduplicate records, standardize headers, and export an Excel-safe UTF-8 CSV right in
+            your browser.
+          </p>
+          <div class="hero-meta">
+            <span>Free beta</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>No account required</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>Processes 50,000+ rows locally</span>
+          </div>
+        </div>
+
+        <div class="dropzone" id="dropzone" role="region" aria-label="CSV file upload">
+          <div>
+            <p class="dropzone-title">Drop a messy .csv, .tsv, or .txt file here</p>
+            <p class="dropzone-sub" id="loadedFileLabel">No file loaded yet — try the realistic messy sample.</p>
+          </div>
+          <div class="dropzone-actions">
+            <label for="fileInput" class="btn btn-dark">Upload CSV</label>
+            <input type="file" id="fileInput" accept=".csv,.tsv,.txt,text/csv,text/plain" class="sr-only" />
+            <button type="button" class="btn btn-secondary" id="loadSampleBtn">
+              Load messy sample
+            </button>
+          </div>
+          <p class="privacy-line">File contents never leave your browser.</p>
+        </div>
+      </section>
+
+      <section id="cleaner" class="workspace" aria-label="CSV cleaning workspace">
+        <aside class="panel controls-panel">
+          <h2>Cleaning rules</h2>
+
+          <div class="control-group">
+            <label class="field-label" for="delimiterSelect">Input delimiter</label>
+            <select id="delimiterSelect">
+              <option value="auto">Auto-detect (, ; Tab |)</option>
+              <option value=",">Comma (,)</option>
+              <option value=";">Semicolon (;)</option>
+              <option value="&#9;">Tab (\t)</option>
+              <option value="|">Pipe (|)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label class="field-label" for="headerModeSelect">Header style</label>
+            <select id="headerModeSelect">
+              <option value="snake_case">snake_case (recommended)</option>
+              <option value="title">Title Case</option>
+              <option value="keep">Keep original names</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label class="check-row">
+              <input type="checkbox" id="optHasHeader" checked />
+              <span>First row is header</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optTrim" checked />
+              <span>Trim whitespace &amp; extra spaces</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optNewlines" checked />
+              <span>Flatten line breaks inside cells</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optEmptyRows" checked />
+              <span>Remove empty rows</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optEmptyCols" checked />
+              <span>Remove empty columns</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optDedupHeaders" checked />
+              <span>Rename duplicate headers</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optDedupRows" checked />
+              <span>Remove exact duplicate rows</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optDedupCI" />
+              <span>Case-insensitive deduplication</span>
+            </label>
+          </div>
+
+          <div class="control-group">
+            <label class="check-row">
+              <input type="checkbox" id="optNormalizeDates" />
+              <span>
+                Standardize unambiguous dates
+                <small>Converts YYYY/MM/DD or day &gt; 12 to ISO YYYY-MM-DD</small>
+              </span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optCleanCurrency" />
+              <span>
+                Strip currency symbols &amp; commas
+                <small>Turns "$1,250.50" into 1250.50</small>
+              </span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optFormulaGuard" checked />
+              <span>
+                Formula-injection guard
+                <small>Neutralizes leading =, +, -, @ for safe Excel opening</small>
+              </span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="optExportBom" checked />
+              <span>
+                Include UTF-8 BOM on export
+                <small>Helps Excel display accents &amp; Unicode properly</small>
+              </span>
+            </label>
+          </div>
+        </aside>
+
+        <div class="results-stack">
+          <div class="metrics-bar" aria-live="polite">
+            <div class="metric-cell">
+              <span class="metric-label">Input → Output rows</span>
+              <span class="metric-value" id="statRows">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Empty removed</span>
+              <span class="metric-value" id="statEmpty">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Duplicates dropped</span>
+              <span class="metric-value" id="statDupes">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Cells cleaned</span>
+              <span class="metric-value" id="statTrimmed">—</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">Formulas guarded</span>
+              <span class="metric-value" id="statGuarded">—</span>
+            </div>
+          </div>
+
+          <div id="warningsBox" class="warning-box" hidden></div>
+
+          <div class="panel">
+            <div class="toolbar">
+              <div class="view-tabs" role="tablist" aria-label="Preview mode">
+                <button type="button" class="tab-btn active" id="tabCleaned" role="tab" aria-selected="true">
+                  Cleaned preview
+                </button>
+                <button type="button" class="tab-btn" id="tabRaw" role="tab" aria-selected="false">
+                  Raw input
+                </button>
+              </div>
+              <div class="toolbar-actions">
+                <button type="button" class="btn btn-secondary" id="copyCsvBtn" disabled>
+                  Copy CSV
+                </button>
+                <button type="button" class="btn btn-primary" id="downloadCsvBtn" disabled>
+                  Download clean CSV
+                </button>
+              </div>
+            </div>
+
+            <div class="table-wrap" id="previewContainer">
+              <div class="empty-state">
+                <h3>Ready when you are</h3>
+                <p>Upload any messy CSV export or load our sample file to preview instant cleanup.</p>
+                <button type="button" class="btn btn-dark" id="emptySampleBtn">
+                  Load messy sample
+                </button>
+              </div>
+            </div>
+
+            <div class="preview-foot">
+              <span id="previewSummary">Preview displays up to 50 rows; export includes 100% of cleaned rows.</span>
+              <span id="runTiming"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="section">
+        <h2>Privacy &amp; honest measurement</h2>
+        <p class="section-lead">
+          Your CSV files stay in your browser. SheetTidy only sends anonymous usage events and
+          optional survey responses to improve the product. No file contents or personal identifiers
+          are intentionally collected.
+        </p>
+        <div class="two-col">
+          <div>
+            <h3>What stays local</h3>
+            <ul class="feature-list">
+              <li>Your uploaded CSV/TSV file contents and filenames</li>
+              <li>Every column name, cell value, and exported output file</li>
+              <li>All transformation logic (open to inspect via browser DevTools)</li>
+            </ul>
+          </div>
+          <div>
+            <h3>What limited events &amp; storage rules apply</h3>
+            <ul class="feature-list">
+              <li>Usage counts &amp; short allowlisted error codes (e.g. <code>clean_failed</code>, <code>export_failed</code>) — never file contents</li>
+              <li>Optional adaptive survey answers (zero emails or personal identifiers collected in this beta)</li>
+              <li>A random per-tab <code>session_id</code> lives in tab RAM only (rotates on new tab/reload, never stored in cookies or localStorage) to group funnel steps within one tab; <code>unique_sessions</code> counts tabs/sessions, not unique users</li>
+              <li>The Node server does not log raw IPs or write <code>ip_hash</code>/User-Agent to JSONL; logs are retained for up to 90 days</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="roadmap" class="section">
+        <h2>Planned Pro features (in development)</h2>
+        <p class="section-lead">
+          The single-file browser cleaner is free. We are gauging real usage and optional in-app
+          feedback before building batch and automation workflows (no account or email signup required).
+        </p>
+        <ul class="feature-list">
+          <li>Batch multi-file cleaning with one shared preset</li>
+          <li>Saved cleanup recipes you can re-run every week in one click</li>
+          <li>Fuzzy duplicate matching for customer names, emails, and SKUs</li>
+          <li>Google Sheets one-click export &amp; custom column regex rules</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>SheetTidy · Free Beta (AI/team-built micro-utility)</span>
+        <span>File contents never leave your browser</span>
+      </div>
+    </footer>
+
+    <!-- Optional Adaptive Survey Modal (shown at most once per tab session) -->
+    <div class="modal-backdrop" id="surveyModal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="surveyModalTitle">
+        <div class="modal-head">
+          <div>
+            <h2 id="surveyModalTitle">Quick optional feedback</h2>
+          </div>
+          <button type="button" class="close-btn" id="closeSurveyBtn" aria-label="Skip survey">×</button>
+        </div>
+
+        <form id="surveyForm" novalidate>
+          <div id="surveyStepFreq">
+            <p class="modal-copy">
+              How often do you clean messy CSV exports? (1 click — skippable, asked at most once per session.)
+            </p>
+            <div class="freq-grid" role="radiogroup" aria-label="CSV cleaning frequency">
+              <button type="button" class="freq-option" data-freq="daily">Daily</button>
+              <button type="button" class="freq-option" data-freq="weekly">Weekly</button>
+              <button type="button" class="freq-option" data-freq="monthly">Monthly</button>
+              <button type="button" class="freq-option" data-freq="rarely">Rarely</button>
+            </div>
+          </div>
+
+          <div id="surveyStepPower" hidden>
+            <p class="modal-copy">
+              Thanks! Up to 3 quick optional questions for frequent users (skip any):
+            </p>
+            <div class="survey-group">
+              <span class="field-label">1. Which messy issues waste the most time?</span>
+              <div class="pain-grid">
+                <label class="check-row"><input type="checkbox" name="pain" value="encoding_bom" /><span>BOM / accents</span></label>
+                <label class="check-row"><input type="checkbox" name="pain" value="delimiters" /><span>Delimiters</span></label>
+                <label class="check-row"><input type="checkbox" name="pain" value="multiline_quotes" /><span>Multiline / quotes</span></label>
+                <label class="check-row"><input type="checkbox" name="pain" value="duplicates" /><span>Duplicates</span></label>
+                <label class="check-row"><input type="checkbox" name="pain" value="headers_formatting" /><span>Headers / empty rows</span></label>
+                <label class="check-row"><input type="checkbox" name="pain" value="dates_currency" /><span>Dates / currency</span></label>
+              </div>
+            </div>
+            <div class="survey-group">
+              <label class="field-label" for="surveyPowerComment">2. What step would you automate first?</label>
+              <input type="text" id="surveyPowerComment" maxlength="200" placeholder="Optional: e.g. weekly batch preset..." />
+            </div>
+            <div class="survey-group">
+              <span class="field-label">3. Fair expected one-time price for Pro batch features?</span>
+              <div class="price-grid survey-price-grid" role="radiogroup" aria-label="Expected Pro price">
+                <button type="button" class="survey-price-opt" data-sprice="$9">$9</button>
+                <button type="button" class="survey-price-opt" data-sprice="$19">$19</button>
+                <button type="button" class="survey-price-opt" data-sprice="free_only">Free only</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="surveyStepLight" hidden>
+            <div class="survey-group">
+              <label class="field-label" for="surveyLightComment">
+                What CSV headache brought you here today? (optional)
+              </label>
+              <input type="text" id="surveyLightComment" maxlength="200" placeholder="e.g. broken Excel import, duplicates..." />
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" id="skipSurveyBtn">Skip</button>
+            <button type="submit" class="btn btn-primary" id="submitSurveyBtn" hidden>Send feedback</button>
+          </div>
+          <p class="modal-note modal-note-tight">
+            No CSV contents or personal identifiers are sent with survey responses (retained up to 90 days).
+          </p>
+          <div class="form-status" id="surveyStatus" aria-live="polite"></div>
+        </form>
+      </div>
+    </div>
+
+    <script src="./config.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
