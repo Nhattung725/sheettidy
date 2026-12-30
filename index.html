@@ -8,7 +8,7 @@
       name="description"
       content="Clean messy CSV files in seconds inside your browser. Remove blank rows and duplicates, fix column headers, protect Excel imports, and export clean UTF-8 CSV without uploading your data."
     />
-    <link rel="stylesheet" href="./styles.css?v=8" />
+    <link rel="stylesheet" href="./styles.css?v=8.1" />
   </head>
   <body>
     <header class="topbar">
@@ -308,16 +308,32 @@
           <!-- Optional Inline Survey Card (renders calmly below results, 1.5s after first Download/Copy, skipped via localStorage flag) -->
           <section class="surface survey-card" id="surveyCard" aria-labelledby="surveyCardTitle" hidden>
             <div class="survey-card-head">
-              <div>
-                <h2 id="surveyCardTitle">Quick optional feedback</h2>
-                <p class="survey-subnote">No email required · skippable · asked once</p>
+              <div class="survey-title-wrap">
+                <span class="survey-title-badge" aria-hidden="true">
+                  <svg class="survey-title-icon" width="18" height="18" viewBox="0 0 20 20" fill="none">
+                    <path
+                      d="M4 5.5A2.5 2.5 0 0 1 6.5 3h7A2.5 2.5 0 0 1 16 5.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-3.6 3v-3H6.5A2.5 2.5 0 0 1 4 10.5v-5Z"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linejoin="round"
+                    />
+                    <path d="M7.5 7.2h5M7.5 9.8h3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <div>
+                  <h2 id="surveyCardTitle">Help us improve SheetTidy</h2>
+                  <p class="survey-subnote">Optional · Takes about 20 seconds · No email required</p>
+                </div>
               </div>
               <button type="button" class="close-btn" id="closeSurveyBtn" aria-label="Dismiss survey">×</button>
             </div>
 
             <form id="surveyForm" novalidate>
+              <!-- Q1: Usage Frequency (always shown first) -->
               <div class="survey-step-row" id="surveyStepFreq">
-                <p class="survey-prompt">How often do you clean messy CSV exports?</p>
+                <div class="survey-q-head">
+                  <p class="survey-q-title">How often do you work with messy CSV files?</p>
+                </div>
                 <div class="freq-grid" role="radiogroup" aria-label="CSV cleaning frequency">
                   <button type="button" class="freq-option" data-freq="daily" aria-pressed="false">Daily</button>
                   <button type="button" class="freq-option" data-freq="weekly" aria-pressed="false">Weekly</button>
@@ -326,59 +342,80 @@
                 </div>
               </div>
 
-              <div class="survey-branch" id="surveyStepPower" hidden>
+              <!-- Q2 + Q3: Shown for all branches once Q1 is selected -->
+              <div class="survey-branch" id="surveyBranchShared" hidden>
                 <div class="survey-group">
-                  <span class="field-label">Which messy issues waste the most time? <span class="opt-tag">(optional, select all that apply)</span></span>
+                  <div class="survey-q-head">
+                    <span class="survey-q-title">Which CSV issues take the most time to fix?</span>
+                    <span class="survey-q-sub">Select all that apply.</span>
+                  </div>
                   <div class="pain-grid">
-                    <label class="check-row"><input type="checkbox" name="pain" value="encoding_bom" /><span>BOM / accents</span></label>
-                    <label class="check-row"><input type="checkbox" name="pain" value="delimiters" /><span>Delimiters</span></label>
-                    <label class="check-row"><input type="checkbox" name="pain" value="multiline_quotes" /><span>Multiline / quotes</span></label>
-                    <label class="check-row"><input type="checkbox" name="pain" value="duplicates" /><span>Duplicates</span></label>
-                    <label class="check-row"><input type="checkbox" name="pain" value="headers_formatting" /><span>Headers / blank rows</span></label>
-                    <label class="check-row"><input type="checkbox" name="pain" value="dates_currency" /><span>Dates / currency</span></label>
+                    <label class="check-card"><input type="checkbox" name="pain" value="encoding_bom" /><span>BOM / encoding / character issues</span></label>
+                    <label class="check-card"><input type="checkbox" name="pain" value="delimiters" /><span>Delimiters and separators</span></label>
+                    <label class="check-card"><input type="checkbox" name="pain" value="multiline_quotes" /><span>Multiline cells / quotes</span></label>
+                    <label class="check-card"><input type="checkbox" name="pain" value="duplicates" /><span>Duplicate rows</span></label>
+                    <label class="check-card"><input type="checkbox" name="pain" value="headers_formatting" /><span>Headers / blank rows and columns</span></label>
+                    <label class="check-card"><input type="checkbox" name="pain" value="dates_currency" /><span>Dates / currency formatting</span></label>
+                    <label class="check-card"><input type="checkbox" name="pain" value="other" id="painOtherCheckbox" /><span>Other</span></label>
+                  </div>
+                  <div class="other-input-wrap" id="painOtherWrap" hidden>
+                    <input type="text" id="painOtherInput" maxlength="120" placeholder="Optional: describe the issue (max 120 chars)" aria-label="Other CSV issue details" />
                   </div>
                 </div>
 
                 <div class="survey-group">
-                  <span class="field-label">What would make SheetTidy more useful? <span class="opt-tag">(optional, choose 1)</span></span>
-                  <div class="feature-grid" role="radiogroup" aria-label="Most useful feature">
-                    <button type="button" class="survey-choice-opt feature-option" data-feature="multi_file" aria-pressed="false">Clean multiple files at once</button>
-                    <button type="button" class="survey-choice-opt feature-option" data-feature="saved_presets" aria-pressed="false">Save and reuse cleaning presets</button>
-                    <button type="button" class="survey-choice-opt feature-option" data-feature="merge_compare" aria-pressed="false">Merge / compare CSV files</button>
-                    <button type="button" class="survey-choice-opt feature-option" data-feature="google_sheets" aria-pressed="false">Google Sheets integration</button>
-                    <button type="button" class="survey-choice-opt feature-option" data-feature="advanced_rules" aria-pressed="false">More advanced cleaning rules</button>
-                    <button type="button" class="survey-choice-opt feature-option" data-feature="free_enough" aria-pressed="false">Current free version is enough</button>
+                  <div class="survey-q-head">
+                    <span class="survey-q-title">How do you usually fix these CSV issues today?</span>
                   </div>
-                </div>
-
-                <div class="survey-group">
-                  <label class="field-label" for="surveyPowerComment">What would you automate first? <span class="opt-tag">(optional)</span></label>
-                  <input type="text" id="surveyPowerComment" maxlength="200" placeholder="Optional: e.g. weekly multi-file preset..." />
-                </div>
-
-                <div class="survey-group">
-                  <span class="field-label">Price preference for batch workflow tools? <span class="opt-tag">(optional, reference only — no waitlist)</span></span>
-                  <div class="survey-price-grid" role="radiogroup" aria-label="Price preference">
-                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="$9" aria-pressed="false">$9</button>
-                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="$19" aria-pressed="false">$19</button>
-                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="free_only" aria-pressed="false">Free only</button>
+                  <div class="choice-grid-2" role="radiogroup" aria-label="Current CSV workaround">
+                    <button type="button" class="survey-choice-opt choice-left workaround-option" data-workaround="excel_google_sheets" aria-pressed="false">Manually in Excel / Google Sheets</button>
+                    <button type="button" class="survey-choice-opt choice-left workaround-option" data-workaround="scripts_formulas" aria-pressed="false">Using scripts or formulas</button>
+                    <button type="button" class="survey-choice-opt choice-left workaround-option" data-workaround="another_online_tool" aria-pressed="false">Using another online tool</button>
+                    <button type="button" class="survey-choice-opt choice-left workaround-option" data-workaround="dedicated_software" aria-pressed="false">Using dedicated software</button>
+                    <button type="button" class="survey-choice-opt choice-left workaround-option" data-workaround="someone_else" aria-pressed="false">Asking someone else to fix them</button>
+                    <button type="button" class="survey-choice-opt choice-left workaround-option" data-workaround="no_reliable_solution" aria-pressed="false">I don't have a reliable solution yet</button>
                   </div>
                 </div>
               </div>
 
-              <div class="survey-branch" id="surveyStepLight" hidden>
+              <!-- Q4 + Q5: Shown only for Daily / Weekly branch -->
+              <div class="survey-branch survey-branch-power" id="surveyBranchPower" hidden>
                 <div class="survey-group">
-                  <label class="field-label" for="surveyLightComment">
-                    What CSV headache brought you here today? <span class="opt-tag">(optional)</span>
-                  </label>
-                  <input type="text" id="surveyLightComment" maxlength="200" placeholder="Optional: e.g. broken Excel accents, duplicates..." />
+                  <div class="survey-q-head">
+                    <span class="survey-q-title">Which feature would save you the most time?</span>
+                    <span class="survey-q-sub">Choose one.</span>
+                  </div>
+                  <div class="choice-grid-2" role="radiogroup" aria-label="Feature priority">
+                    <button type="button" class="survey-choice-opt choice-left feature-option" data-feature="multi_file" aria-pressed="false">Clean multiple files at once</button>
+                    <button type="button" class="survey-choice-opt choice-left feature-option" data-feature="saved_presets" aria-pressed="false">Save and reuse cleaning presets</button>
+                    <button type="button" class="survey-choice-opt choice-left feature-option" data-feature="merge_compare" aria-pressed="false">Merge / compare CSV files</button>
+                    <button type="button" class="survey-choice-opt choice-left feature-option" data-feature="google_sheets" aria-pressed="false">Google Sheets integration</button>
+                    <button type="button" class="survey-choice-opt choice-left feature-option" data-feature="advanced_rules" aria-pressed="false">More advanced cleaning rules</button>
+                    <button type="button" class="survey-choice-opt choice-left feature-option" data-feature="free_enough" aria-pressed="false">The current free version is enough</button>
+                    <button type="button" class="survey-choice-opt choice-left feature-option" data-feature="other" aria-pressed="false">Other</button>
+                  </div>
+                  <div class="other-input-wrap" id="featureOtherWrap" hidden>
+                    <input type="text" id="featureOtherInput" maxlength="120" placeholder="Optional: describe the feature (max 120 chars)" aria-label="Other feature request details" />
+                  </div>
+                </div>
+
+                <div class="survey-group">
+                  <div class="survey-q-head">
+                    <span class="survey-q-title">What would you consider a reasonable one-time price for SheetTidy Pro?</span>
+                    <span class="survey-q-sub">Optional · One-time payment</span>
+                  </div>
+                  <div class="survey-price-grid" role="radiogroup" aria-label="Reasonable one-time price preference">
+                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="9_usd_one_time" aria-pressed="false">$9</button>
+                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="more_than_9_usd_one_time" aria-pressed="false">More than $9</button>
+                    <button type="button" class="survey-choice-opt survey-price-opt" data-sprice="not_sure_yet" aria-pressed="false">Not sure yet</button>
+                  </div>
                 </div>
               </div>
 
               <div class="survey-actions">
-                <span class="survey-privacy-note">No email, CSV content, or personal ID is collected.</span>
+                <span class="survey-privacy-note">No CSV contents, email, or account collected; one local browser flag stores whether you skipped or submitted.</span>
                 <div class="survey-buttons">
-                  <button type="button" class="btn btn-secondary" id="skipSurveyBtn">Skip</button>
+                  <button type="button" class="btn btn-quiet" id="skipSurveyBtn">Skip</button>
                   <button type="submit" class="btn btn-primary" id="submitSurveyBtn" hidden>Send feedback</button>
                 </div>
               </div>
@@ -427,13 +464,13 @@
         </div>
 
         <div class="footer-bottom">
-          <span>SheetTidy · Free Beta (v8 · zero-upload utility)</span>
+          <span>SheetTidy · Free Beta (v8.1 · zero-upload utility)</span>
           <span>File contents never leave your browser</span>
         </div>
       </div>
     </footer>
 
-    <script src="./config.js?v=8"></script>
-    <script type="module" src="./app.js?v=8"></script>
+    <script src="./config.js?v=8.1"></script>
+    <script type="module" src="./app.js?v=8.1"></script>
   </body>
 </html>

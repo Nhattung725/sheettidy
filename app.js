@@ -38,11 +38,12 @@ let appliedOptions = null;
 let appliedResult = null;
 let lastOutputCsv = '';
 
-// 4. Survey state
+// 4. Survey state (v8.1)
 const SURVEY_STORAGE_KEY = 'sheettidy_survey_status';
 let surveyShownThisSession = false;
 let surveyTimerId = null;
 let selectedSurveyFreq = '';
+let selectedSurveyWorkaround = '';
 let selectedSurveyFeature = '';
 let selectedSurveyPrice = '';
 
@@ -73,8 +74,13 @@ const copyCsvBtn = el('copyCsvBtn');
 const surveyCard = el('surveyCard');
 const surveyForm = el('surveyForm');
 const surveyStepFreq = el('surveyStepFreq');
-const surveyStepPower = el('surveyStepPower');
-const surveyStepLight = el('surveyStepLight');
+const surveyBranchShared = el('surveyBranchShared');
+const surveyBranchPower = el('surveyBranchPower');
+const painOtherCheckbox = el('painOtherCheckbox');
+const painOtherWrap = el('painOtherWrap');
+const painOtherInput = el('painOtherInput');
+const featureOtherWrap = el('featureOtherWrap');
+const featureOtherInput = el('featureOtherInput');
 const submitSurveyBtn = el('submitSurveyBtn');
 const surveyStatus = el('surveyStatus');
 
@@ -909,24 +915,21 @@ function clearSurveyTimer() {
 
 function resetSurveyFormUI() {
   selectedSurveyFreq = '';
+  selectedSurveyWorkaround = '';
   selectedSurveyFeature = '';
   selectedSurveyPrice = '';
   surveyForm.reset();
-  document.querySelectorAll('.freq-option').forEach((b) => {
-    b.classList.remove('selected');
-    b.setAttribute('aria-pressed', 'false');
-  });
-  document.querySelectorAll('.feature-option').forEach((b) => {
-    b.classList.remove('selected');
-    b.setAttribute('aria-pressed', 'false');
-  });
-  document.querySelectorAll('.survey-price-opt').forEach((b) => {
+  document.querySelectorAll('.freq-option, .workaround-option, .feature-option, .survey-price-opt').forEach((b) => {
     b.classList.remove('selected');
     b.setAttribute('aria-pressed', 'false');
   });
   surveyStepFreq.hidden = false;
-  surveyStepPower.hidden = true;
-  surveyStepLight.hidden = true;
+  surveyBranchShared.hidden = true;
+  surveyBranchPower.hidden = true;
+  painOtherWrap.hidden = true;
+  painOtherInput.value = '';
+  featureOtherWrap.hidden = true;
+  featureOtherInput.value = '';
   submitSurveyBtn.hidden = true;
   submitSurveyBtn.disabled = false;
   surveyStatus.textContent = '';
@@ -1018,9 +1021,29 @@ document.querySelectorAll('.freq-option').forEach((btn) => {
       b.setAttribute('aria-pressed', String(active));
     });
     const isPower = selectedSurveyFreq === 'daily' || selectedSurveyFreq === 'weekly';
-    surveyStepPower.hidden = !isPower;
-    surveyStepLight.hidden = isPower;
+    surveyBranchShared.hidden = false;
+    surveyBranchPower.hidden = !isPower;
     submitSurveyBtn.hidden = false;
+  });
+});
+
+painOtherCheckbox.addEventListener('change', () => {
+  const checked = painOtherCheckbox.checked;
+  painOtherWrap.hidden = !checked;
+  if (!checked) {
+    painOtherInput.value = '';
+  }
+});
+
+document.querySelectorAll('.workaround-option').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const val = btn.getAttribute('data-workaround') || '';
+    selectedSurveyWorkaround = selectedSurveyWorkaround === val ? '' : val;
+    document.querySelectorAll('.workaround-option').forEach((b) => {
+      const active = (b.getAttribute('data-workaround') || '') === selectedSurveyWorkaround && selectedSurveyWorkaround !== '';
+      b.classList.toggle('selected', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
   });
 });
 
@@ -1033,6 +1056,11 @@ document.querySelectorAll('.feature-option').forEach((btn) => {
       b.classList.toggle('selected', active);
       b.setAttribute('aria-pressed', String(active));
     });
+    const isOther = selectedSurveyFeature === 'other';
+    featureOtherWrap.hidden = !isOther;
+    if (!isOther) {
+      featureOtherInput.value = '';
+    }
   });
 });
 
@@ -1053,23 +1081,28 @@ surveyForm.addEventListener('submit', (e) => {
   if (!selectedSurveyFreq) return;
 
   const isPower = selectedSurveyFreq === 'daily' || selectedSurveyFreq === 'weekly';
-  const painPoints = isPower
-    ? [...document.querySelectorAll('input[name="pain"]:checked')].map((c) => c.value)
-    : [];
-  const comment = (isPower ? el('surveyPowerComment').value : el('surveyLightComment').value).trim().slice(0, 200);
+  const painPoints = [...document.querySelectorAll('input[name="pain"]:checked')].map((c) => c.value);
+  const painPointOther = painPoints.includes('other') ? painOtherInput.value.trim().slice(0, 120) : '';
+  const featurePriority = isPower ? selectedSurveyFeature : '';
+  const featureOther = isPower && featurePriority === 'other' ? featureOtherInput.value.trim().slice(0, 120) : '';
+  const expectedPrice = isPower ? selectedSurveyPrice : '';
+
   const payload = {
     frequency: selectedSurveyFreq,
     pain_points: painPoints,
-    feature_priority: isPower ? selectedSurveyFeature : '',
-    expected_price: isPower ? selectedSurveyPrice : '',
-    comment,
+    pain_point_other: painPointOther,
+    current_workaround: selectedSurveyWorkaround,
+    feature_priority: featurePriority,
+    feature_other: featureOther,
+    expected_price: expectedPrice,
+    comment: '',
     session_id: SESSION_ID,
   };
 
   submitSurveyBtn.disabled = true;
   setSurveyStatus('completed');
   sendBestEffort('/api/feedback', payload);
-  surveyStatus.textContent = 'Thanks for the quick feedback!';
+  surveyStatus.textContent = 'Thanks — your feedback was saved.';
   surveyStatus.className = 'form-status ok';
   setTimeout(() => {
     submitSurveyBtn.disabled = false;
